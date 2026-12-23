@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.1] - 2026-12-24
+
 ### Added
 
 - The core of Orbel for Kotlin on the JVM 21: typed routes, validation, problem details (RFC 9457), `ETag` and
