@@ -1,0 +1,17 @@
+package {{root}}.{{folder}}
+
+import kotlinx.serialization.Serializable
+{{typeImports}}
+
+/** The JSON of {{article}}. A stored field that is not listed here is never sent. */
+@Serializable
+data class {{model}}Response(
+    val id: {{model}}Id,
+{{properties}}
+)
+
+fun {{model}}.toResponse(): {{model}}Response =
+    {{model}}Response(
+        id = id,
+{{shown}}
+    )

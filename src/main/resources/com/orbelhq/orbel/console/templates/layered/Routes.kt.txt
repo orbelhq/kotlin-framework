@@ -1,0 +1,20 @@
+package {{root}}.{{folder}}.http
+
+import com.orbelhq.orbel.routing.Routes
+import com.orbelhq.orbel.routing.routes
+
+/**
+ * The routes of the {{many}}, for the module to declare. Anyone may call them: before you put the API online, protect
+ * those that change something with `requireSession(sessions)`.
+ */
+fun {{variable}}Routes({{variables}}: {{model}}Controller): Routes =
+    routes {
+        post("/{{path}}") {
+            summary = "Create {{article}}"
+            handle({{variables}}::create)
+        }
+        get("/{{path}}/{id:uuid}") {
+            summary = "Show {{article}}"
+            handle({{variables}}::show)
+        }
+    }

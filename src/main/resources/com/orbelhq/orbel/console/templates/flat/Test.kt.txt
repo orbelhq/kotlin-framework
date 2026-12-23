@@ -1,0 +1,85 @@
+package {{root}}.{{folder}}
+
+import com.orbelhq.orbel.testing.TestClient
+import com.orbelhq.orbel.testing.at
+import com.orbelhq.orbel.testing.data
+import com.orbelhq.orbel.testing.json
+import com.orbelhq.orbel.testing.testApi
+import {{root}}.bootstrap.api
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+private const val PATH = "/v{{version}}/{{path}}"
+
+private const val FIRST =
+    """
+    {
+{{first}}
+    }
+    """
+
+private const val SECOND =
+    """
+    {
+{{second}}
+    }
+    """
+
+private const val CHANGE = """{{change}}"""
+
+class {{model}}Test {
+    private suspend fun create(
+        client: TestClient,
+        json: String,
+    ): {{model}}Response = client.post(PATH, json).data()
+
+    @Test
+    fun `creates one with its location`() =
+        testApi(::api) { client ->
+            val created = client.post(PATH, FIRST)
+            assertEquals(201 to "$PATH/1", created.status to created.headers["Location"])
+            assertEquals(created.data<{{model}}Response>(), client.get("$PATH/1").data())
+        }
+
+    @Test
+    fun `lists all, sorted, with their page`() =
+        testApi(::api) { client ->
+            val rows = listOf(create(client, FIRST), create(client, SECOND))
+            val listed = client.get("$PATH?sort=-id")
+            assertEquals(rows.reversed(), listed.data())
+            assertEquals("2", "${listed.json().at("meta.total")}")
+        }
+
+    @Test
+    fun `changes only the fields sent`() =
+        testApi(::api) { client ->
+            val first = create(client, FIRST)
+            val second = create(client, SECOND)
+            assertEquals(first.copy({{changedProperty}} = second.{{changedProperty}}), client.patch("$PATH/1", CHANGE).data())
+        }
+
+    @Test
+    fun `refuses a write on a version that the client did not read`() =
+        testApi(::api) { client ->
+            create(client, FIRST)
+            val read = client.get("$PATH/1").headers["ETag"].orEmpty()
+            assertEquals(200, client.patch("$PATH/1", CHANGE, "If-Match" to read).status)
+            assertEquals(412, client.delete("$PATH/1", "If-Match" to read).status)
+        }
+
+    @Test
+    fun `deletes one`() =
+        testApi(::api) { client ->
+            create(client, FIRST)
+            assertEquals(204, client.delete("$PATH/1").status)
+            assertEquals(404, client.get("$PATH/1").status)
+        }
+
+    @Test
+    fun `names a wrong field`() =
+        testApi(::api) { client ->
+            val refused = client.post(PATH, "{}")
+            val errors = refused.json().at("errors")
+            assertEquals(422 to "[\"The {{changedName}} field is required.\"]", refused.status to "${errors.at("{{changedName}}")}")
+        }
+}

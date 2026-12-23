@@ -1,0 +1,250 @@
+package com.orbelhq.orbel.database
+
+import com.orbelhq.orbel.config.DatabaseConfig
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.sql.Connection
+import java.sql.DriverManager
+import java.sql.PreparedStatement
+import java.sql.SQLException
+import java.sql.SQLTransientConnectionException
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.seconds
+
+/** How long a query waits for a connection before the database counts as busy. */
+private val patience = 5.seconds
+
+/** Why the database could not answer, when it is not the query itself. */
+public enum class Outage {
+    /** It is busy or down, and nothing changed. */
+    BUSY,
+
+    /** The connection broke before the answer: a write may be made or not. */
+    LOST,
+}
+
+/** A statement and what its `?` stand for. */
+private class Query(
+    val sql: String,
+    val parameters: Array<out Any?>,
+)
+
+/** The connection that a coroutine and its children hold. One query at a time runs on it. */
+private class Held(
+    key: CoroutineContext.Key<Held>,
+    val connection: Connection,
+    val isTransaction: Boolean,
+) : AbstractCoroutineContextElement(key) {
+    val turn = Mutex()
+}
+
+/** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
+public class Database internal constructor(
+    internal val config: DatabaseConfig,
+    private val forScripts: Boolean,
+) : AutoCloseable {
+    public constructor(config: DatabaseConfig) : this(config, forScripts = false)
+
+    public val dialect: Dialect = Dialect.of(config.url)
+
+    private val opened = lazy(::open)
+
+    private val key = object : CoroutineContext.Key<Held> {}
+
+    /** A thread for each connection: a query that waits for its turn holds none. */
+    private val threads = Dispatchers.IO.limitedParallelism(config.maxConnections)
+    private val free = Semaphore(config.maxConnections)
+
+    /** The rows of a query: `database.query("SELECT name FROM users WHERE id = ?", id) { it.text("name") }`. */
+    public suspend fun <R> query(
+        sql: String,
+        vararg parameters: Any?,
+        read: (Row) -> R,
+    ): List<R> = prepared(Query(sql, parameters)) { rowsOf(it.executeQuery()) }.map(read)
+
+    /** Runs a statement, and gives how many rows it found to change. */
+    public suspend fun execute(
+        sql: String,
+        vararg parameters: Any?,
+    ): Int = prepared(Query(sql, parameters)) { it.executeUpdate() }
+
+    /** Runs an `INSERT`, and gives the `id` that the table numbered. */
+    public suspend fun insert(
+        sql: String,
+        vararg parameters: Any?,
+    ): Long =
+        prepared(Query(sql, parameters), givesId = true) { statement ->
+            statement.executeUpdate()
+            statement.generatedKeys.use { keys ->
+                check(keys.next()) { "The table numbers no id." }
+                keys.getLong(1)
+            }
+        }
+
+    /**
+     * Runs the queries of `work` together, or none of them when it throws or is cancelled. Those of its child coroutines
+     * are part of it, one at a time. A transaction inside another one is a part of it.
+     */
+    public suspend fun <R> transaction(work: suspend () -> R): R =
+        if (isInTransaction()) {
+            work()
+        } else {
+            holding { held -> withContext(Held(key, held.connection, isTransaction = true)) { together(held.connection, work) } }
+        }
+
+    /** Whether other changes are part of the same transaction. */
+    public suspend fun isInTransaction(): Boolean = currentCoroutineContext()[key]?.isTransaction == true
+
+    /** Throws when the database does not answer. */
+    public suspend fun ping() {
+        try {
+            query("SELECT 1") {}
+        } catch (error: SQLException) {
+            throw IllegalStateException("The database of DATABASE_URL does not answer: ${error.message}", error)
+        }
+    }
+
+    /** Why the database could not answer, `null` when the error is not of that kind. */
+    public fun outageOf(error: Throwable): Outage? {
+        val causes = generateSequence(error) { it.cause }.filterIsInstance<SQLException>()
+        return causes.firstNotNullOfOrNull {
+            when {
+                dialect.isBusy(it) -> Outage.BUSY
+                dialect.isLost(it) -> Outage.LOST
+                else -> null
+            }
+        }
+    }
+
+    /** Closes the connections. */
+    override fun close() {
+        if (opened.isInitialized()) opened.value.close()
+    }
+
+    /** Runs every query of `work` on the same connection. */
+    internal suspend fun <R> pinned(work: suspend () -> R): R = holding { withContext(it) { work() } }
+
+    /** Runs the statements of a migration. */
+    internal suspend fun script(script: String): Unit =
+        blocking { connection -> connection.createStatement().use { dialect.run(it, script) } }
+
+    private suspend fun <R> prepared(
+        query: Query,
+        givesId: Boolean = false,
+        run: (PreparedStatement) -> R,
+    ): R =
+        blocking { connection ->
+            val prepared = if (givesId) connection.prepareStatement(query.sql, arrayOf("id")) else connection.prepareStatement(query.sql)
+            prepared.use { statement ->
+                query.parameters.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+                run(statement)
+            }
+        }
+
+    private suspend fun <R> blocking(work: (Connection) -> R): R =
+        holding { held -> held.turn.withLock { withContext(threads) { work(held.connection) } } }
+
+    /** Gives the connection that the coroutine holds, or takes one for the time of `work`. */
+    private suspend fun <R> holding(work: suspend (Held) -> R): R {
+        val held = currentCoroutineContext()[key]
+        return if (held == null) inTurn { connected(work) } else work(held)
+    }
+
+    /** What is taken is kept in a variable: a cancellation drops the result of a function that waits. */
+    private suspend fun <R> inTurn(work: suspend () -> R): R {
+        var isTaken = false
+        try {
+            withTimeoutOrNull(patience) {
+                free.acquire()
+                isTaken = true
+            }
+            if (!isTaken) throw SQLTransientConnectionException("Every connection is taken.")
+            return work()
+        } finally {
+            if (isTaken) free.release()
+        }
+    }
+
+    private suspend fun <R> connected(work: suspend (Held) -> R): R {
+        val connection = AtomicReference<Connection>()
+        try {
+            always { connection.set(opened.value.connection) }
+            return work(Held(key, connection.get(), isTransaction = false))
+        } finally {
+            always { connection.get()?.close() }
+        }
+    }
+
+    private suspend fun <R> together(
+        connection: Connection,
+        work: suspend () -> R,
+    ): R {
+        withContext(threads) { connection.autoCommit = false }
+        try {
+            val result = work()
+            currentCoroutineContext().ensureActive()
+            always {
+                connection.commit()
+                connection.autoCommit = true
+            }
+            return result
+        } catch (error: Throwable) {
+            always { undo(connection, error) }
+            throw error
+        }
+    }
+
+    /** Runs to its end, even for a client that left: a connection is always given back. */
+    private suspend fun <R> always(work: () -> R): R = withContext(NonCancellable + threads) { work() }
+
+    private fun open(): HikariDataSource {
+        val source = dialect.source(config.url, forScripts)
+        requireDriver(dialect, source.url)
+        val settings =
+            HikariConfig().apply {
+                poolName = "orbel"
+                jdbcUrl = source.url
+                dataSourceProperties = source.properties()
+                maximumPoolSize = config.maxConnections
+                minimumIdle = 0
+                connectionTimeout = patience.inWholeMilliseconds
+                // The first query says what is wrong, with the error of the driver.
+                initializationFailTimeout = -1
+            }
+        return HikariDataSource(settings)
+    }
+}
+
+/** The error of JDBC names neither the library nor the setting. */
+internal fun requireDriver(
+    dialect: Dialect,
+    url: String,
+) {
+    check(DriverManager.drivers().anyMatch { it.acceptsURL(url) }) {
+        "Nothing opens a DATABASE_URL in ${dialect.name}: add runtimeOnly(\"${dialect.driver}\") to the dependencies of the project."
+    }
+}
+
+/** What breaks as the transaction is undone does not hide why it was. */
+internal fun undo(
+    connection: Connection,
+    reason: Throwable,
+) {
+    try {
+        connection.rollback()
+        connection.autoCommit = true
+    } catch (error: SQLException) {
+        reason.addSuppressed(error)
+    }
+}

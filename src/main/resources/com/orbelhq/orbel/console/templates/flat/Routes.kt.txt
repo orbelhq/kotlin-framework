@@ -1,0 +1,35 @@
+package {{root}}.{{folder}}
+
+import com.orbelhq.orbel.foundation.OrbelApp
+import com.orbelhq.orbel.routing.Routes
+import com.orbelhq.orbel.routing.routes
+
+/**
+ * The routes of the {{many}}, that `bootstrap/Routes.kt` lists in a version. Anyone may call them: before you put the
+ * API online, protect those that change something with `requireSession(sessions)`.
+ */
+fun {{variable}}Routes(app: OrbelApp): Routes {
+    val {{variables}} = {{model}}Controller({{model}}Service(app))
+    return routes {
+        get("/{{path}}") {
+            summary = "List the {{many}}"
+            handle({{variables}}::list)
+        }
+        get("/{{path}}/{id:int}") {
+            summary = "Show {{article}}"
+            handle({{variables}}::show)
+        }
+        post("/{{path}}") {
+            summary = "Create {{article}}"
+            handle({{variables}}::create)
+        }
+        patch("/{{path}}/{id:int}") {
+            summary = "Change {{article}}"
+            handle({{variables}}::update)
+        }
+        delete("/{{path}}/{id:int}") {
+            summary = "Delete {{article}}"
+            handle({{variables}}::delete)
+        }
+    }
+}

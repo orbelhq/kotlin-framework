@@ -1,0 +1,23 @@
+package {{root}}.{{folder}}
+
+import com.orbelhq.orbel.foundation.OrbelApp
+import com.orbelhq.orbel.http.ProblemType
+import com.orbelhq.orbel.routing.Routes
+import {{root}}.{{folder}}.application.Create{{model}}
+import {{root}}.{{folder}}.application.Show{{model}}
+import {{root}}.{{folder}}.domain.{{model}}Error
+import {{root}}.{{folder}}.domain.{{model}}NotFound
+import {{root}}.{{folder}}.http.{{model}}Controller
+import {{root}}.{{folder}}.http.{{variable}}Routes
+import {{root}}.{{folder}}.infrastructure.Sql{{models}}
+
+/** The {{many}}: gives the errors of the domain a status, binds its port to its adapter, and declares its routes. */
+fun {{variable}}Module(app: OrbelApp): Routes {
+    app.problems<{{model}}Error> { error ->
+        when (error) {
+            is {{model}}NotFound -> ProblemType(404)
+        }
+    }
+    val {{variables}} = Sql{{models}}(app)
+    return {{variable}}Routes({{model}}Controller(Create{{model}}({{variables}}), Show{{model}}({{variables}})))
+}

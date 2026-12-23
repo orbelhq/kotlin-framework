@@ -1,0 +1,3 @@
+#!/bin/sh
+# Installed by `git config core.hooksPath .githooks`: the fast checks before each commit.
+exec ./gradlew --quiet --console=plain ktlintCheck detektCheck rulesCheck

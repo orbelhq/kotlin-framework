@@ -1,0 +1,46 @@
+package {{root}}.{{folder}}
+
+import com.orbelhq.orbel.testing.at
+import com.orbelhq.orbel.testing.data
+import com.orbelhq.orbel.testing.json
+import com.orbelhq.orbel.testing.testApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import {{root}}.bootstrap.api
+import {{root}}.{{folder}}.http.{{model}}Response
+
+private const val PATH = "/v{{version}}/{{path}}"
+
+private const val FIRST =
+    """
+    {
+{{first}}
+    }
+    """
+
+class {{model}}ApiTest {
+    @Test
+    fun `creates one, then shows it`() =
+        testApi(::api) { client ->
+            val created = client.post(PATH, FIRST)
+            val {{variable}} = created.data<{{model}}Response>()
+            assertEquals(201 to "$PATH/${{{variable}}.id}", created.status to created.headers["Location"])
+            assertEquals({{variable}}, client.get("$PATH/${{{variable}}.id}").data())
+        }
+
+    @Test
+    fun `says in the words of the domain that none has the id`() =
+        testApi(::api) { client ->
+            val missing = client.get("$PATH/0195f3a0-0000-7000-8000-000000000001")
+            assertEquals(404, missing.status)
+            assertEquals("\"No {{one}} has this id.\"", "${missing.json().at("detail")}")
+        }
+
+    @Test
+    fun `names a wrong field`() =
+        testApi(::api) { client ->
+            val refused = client.post(PATH, "{}")
+            val errors = refused.json().at("errors")
+            assertEquals(422 to "[\"The {{changedName}} field is required.\"]", refused.status to "${errors.at("{{changedName}}")}")
+        }
+}

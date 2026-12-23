@@ -1,0 +1,20 @@
+package {{root}}.{{folder}}.http
+
+import kotlin.uuid.Uuid
+import kotlinx.serialization.Serializable
+import {{root}}.{{folder}}.domain.{{model}}
+import {{root}}.{{folder}}.domain.{{model}}Id
+{{ruleImports}}
+{{typeImports}}
+
+/** What a request that creates {{article}} must give. */
+@Serializable
+data class Create{{model}}Params(
+{{inputs}}
+) {
+    fun to{{model}}(): {{model}} =
+        {{model}}(
+            id = {{model}}Id(Uuid.random()),
+{{taken}}
+        )
+}

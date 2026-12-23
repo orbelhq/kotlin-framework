@@ -1,0 +1,48 @@
+package {{root}}.{{folder}}.infrastructure
+
+import com.orbelhq.orbel.foundation.OrbelApp
+import kotlin.uuid.Uuid
+import kotlinx.serialization.Serializable
+import {{root}}.{{folder}}.domain.{{model}}
+import {{root}}.{{folder}}.domain.{{model}}Id
+import {{root}}.{{folder}}.domain.{{model}}NotFound
+import {{root}}.{{folder}}.domain.{{models}}
+{{typeImports}}
+
+/** A row of the table `{{table}}`. */
+@Serializable
+private data class {{model}}Row(
+    val id: Uuid,
+{{properties}}
+    val version: Long,
+)
+
+/** The {{many}} in the SQL database of the API. */
+class Sql{{models}}(
+    app: OrbelApp,
+) : {{models}} {
+    private val table = app.table<{{model}}Row, Uuid>("{{table}}")
+
+    override suspend fun find(id: {{model}}Id): {{model}} {
+        val row = table.findOrNull(id.value) ?: throw {{model}}NotFound()
+        return row.to{{model}}()
+    }
+
+    override suspend fun add({{variable}}: {{model}}) {
+        table.create({{variable}}.toRow())
+    }
+}
+
+private fun {{model}}Row.to{{model}}(): {{model}} =
+    {{model}}(
+        id = {{model}}Id(id),
+{{shown}}
+        version = version,
+    )
+
+private fun {{model}}.toRow(): {{model}}Row =
+    {{model}}Row(
+        id = id.value,
+{{shown}}
+        version = version,
+    )

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Installed by `git config core.hooksPath .githooks`. CI runs the same command: skipping this hook only moves the failure
+# to CI.
+exec ./gradlew --quiet --console=plain check

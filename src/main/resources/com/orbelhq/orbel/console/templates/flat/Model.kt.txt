@@ -1,0 +1,17 @@
+package {{root}}.{{folder}}
+
+import kotlinx.serialization.Serializable
+{{typeImports}}
+
+@JvmInline
+@Serializable
+value class {{model}}Id(
+    val value: Long,
+)
+
+/** What is stored of {{article}}. The API shows it as a [{{model}}Response], its public contract. */
+@Serializable
+data class {{model}}(
+{{properties}}
+    val id: {{model}}Id = {{model}}Id(0),
+)

@@ -1,0 +1,68 @@
+package com.orbelhq.orbel.database
+
+import com.orbelhq.orbel.config.DatabaseConfig
+import java.sql.SQLException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.time.Instant
+
+class DialectTest {
+    @Test
+    fun `finds the database of a URL, and never shows its password`() {
+        assertEquals(
+            listOf(Sqlite, Postgres, Postgres, Mysql),
+            listOf("sqlite:a", "postgres://a", "postgresql://a", "mysql://a").map(Dialect::of),
+        )
+        val error = assertFailsWith<IllegalArgumentException> { Dialect.of("oracle://me:secret@localhost") }
+        assertEquals("DATABASE_URL starts with sqlite:, postgres:, postgresql:, mysql:, not with oracle:", error.message)
+        assertFailsWith<IllegalArgumentException> { Sqlite.source("sqlite::memory:", scripts = false) }
+    }
+
+    @Test
+    fun `gives JDBC the user and the password apart from the address`() {
+        val source = Postgres.source("postgres://me:p%40+s:s@localhost:5433/shop?sslmode=require", scripts = false)
+        assertEquals("jdbc:postgresql://localhost:5433/shop?sslmode=require", source.url)
+        assertEquals("me" to "p@+s:s", source.settings["user"] to source.settings["password"])
+        val open = Mysql.source("mysql://localhost/shop", scripts = true)
+        assertEquals("jdbc:mysql://localhost/shop" to "true", open.url to open.settings["allowMultiQueries"])
+        assertFalse("user" in open.settings)
+    }
+
+    private fun error(
+        state: String?,
+        code: Int = 0,
+    ) = SQLException("no", state, code)
+
+    @Test
+    fun `sorts the errors of each database`() {
+        val conflicts = listOf(Postgres to error("23505"), Mysql to error("23000", 1062))
+        assertEquals(listOf(true, true), conflicts.map { (dialect, error) -> dialect.isConflict(error) })
+        val busy = listOf(Postgres to error("40P01"), Postgres to error("08001"), Mysql to error("40001", 1213), Sqlite to error(null, 5))
+        assertEquals(List(4) { true to false }, busy.map { (dialect, error) -> dialect.isBusy(error) to dialect.isLost(error) })
+        val lost = listOf(Postgres to error("57P01"), Mysql to error("08S01"))
+        assertEquals(List(2) { false to true }, lost.map { (dialect, error) -> dialect.isBusy(error) to dialect.isLost(error) })
+    }
+
+    @Test
+    fun `finds an outage behind any error`() {
+        val database = Database(DatabaseConfig("postgres://localhost/a"))
+        assertEquals(Outage.LOST, database.outageOf(IllegalStateException(error("08006"))))
+        assertNull(database.outageOf(IllegalStateException(error(null))))
+        database.close()
+    }
+
+    @Test
+    fun `writes what each database names its own way`() {
+        assertEquals("`a``b`" to "\"a\"\"b\"", Mysql.quote("a`b") to Postgres.quote("a\"b"))
+        assertEquals("2026-12-31 20:00:00", Mysql.time(Instant.parse("2026-12-31T20:00:00Z")))
+        assertEquals("ON DUPLICATE KEY UPDATE id = id, `a` = VALUES(`a`)", Mysql.upsert(listOf("a")))
+        assertEquals(" FOR UPDATE", Postgres.rowLock)
+        val types = listOf(Sqlite, Postgres, Mysql).map { listOf(it.idType(), it.timeType(), it.longTextType()).joinToString() }
+        assertEquals("INTEGER PRIMARY KEY AUTOINCREMENT, TEXT, TEXT", types.first())
+        assertEquals(listOf(true, true, false), listOf(Sqlite, Postgres, Mysql).map { it.failureNote.isEmpty() })
+        assertEquals(1, listOf(Sqlite, Postgres, Mysql).count { it.migrationLock == null })
+    }
+}

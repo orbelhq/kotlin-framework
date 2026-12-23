@@ -1,0 +1,63 @@
+package com.orbelhq.orbel.gradle
+
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+import org.gradle.api.distribution.DistributionContainer
+import org.gradle.api.plugins.ApplicationPlugin
+import org.gradle.api.plugins.JavaApplication
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+
+/**
+ * A project of Orbel: its folders, Orbel itself in the version of the plugin, and the program that `./orbel` runs. The
+ * `group` of the project is the package that all its sources share.
+ */
+public class OrbelPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        project.pluginManager.apply(CheckPlugin::class.java)
+        project.pluginManager.apply(ApplicationPlugin::class.java)
+        layOut(project)
+        addLibraries(project)
+        nameProgram(project)
+    }
+
+    private fun layOut(project: Project) {
+        project.extensions.configure(KotlinJvmProjectExtension::class.java) { kotlin ->
+            kotlin.sourceSets
+                .getByName("main")
+                .kotlin
+                .srcDirs(folders.keys)
+            kotlin.sourceSets
+                .getByName("test")
+                .kotlin
+                .setSrcDirs(listOf("tests/unit", "tests/feature"))
+        }
+        project.extensions.configure(CheckExtension::class.java) { it.packages.set(folders) }
+    }
+
+    private fun addLibraries(project: Project) {
+        val versions = Versions()
+        listOf(
+            "implementation" to "com.orbelhq:orbel:${versions.orbel}",
+            "runtimeOnly" to "org.slf4j:slf4j-nop:${versions.slf4j}",
+            "testImplementation" to "org.jetbrains.kotlin:kotlin-test-junit5:${versions.kotlin}",
+            "testRuntimeOnly" to "org.junit.platform:junit-platform-launcher:${versions.junit}",
+        ).forEach { (configuration, library) -> project.dependencies.add(configuration, library) }
+    }
+
+    /** `installDist` writes it in `build/install/orbel/bin/orbel`, whatever the name of the project. */
+    private fun nameProgram(project: Project) {
+        project.extensions.configure(JavaApplication::class.java) { program ->
+            program.applicationName = "orbel"
+            program.mainClass.set(project.provider { "${project.group}.MainKt" })
+            program.applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
+        }
+        project.extensions.configure(DistributionContainer::class.java) { distributions ->
+            distributions.named("main") { it.distributionBaseName.set("orbel") }
+        }
+    }
+
+    private companion object {
+        /** The folders beside `src/`, and the package of each one after that of the project. */
+        val folders = mapOf("bootstrap" to "bootstrap", "database/seeds" to "database.seeds")
+    }
+}

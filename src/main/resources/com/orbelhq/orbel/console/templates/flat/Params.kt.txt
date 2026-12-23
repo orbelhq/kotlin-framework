@@ -1,0 +1,24 @@
+package {{root}}.{{folder}}
+
+import com.orbelhq.orbel.validation.OneOf
+import kotlinx.serialization.Serializable
+{{ruleImports}}
+{{typeImports}}
+
+/** What a request that creates {{article}} must give. */
+@Serializable
+data class Create{{model}}Params(
+{{inputs}}
+)
+
+/** What a change of {{article}} may give: only the fields sent change. */
+@Serializable
+data class Update{{model}}Params(
+{{changes}}
+)
+
+/** How a list of {{many}} is sorted: `?sort=-id`. */
+@Serializable
+data class List{{models}}Params(
+    @OneOf("id", "-id") val sort: String = "id",
+)

@@ -1,0 +1,16 @@
+package {{root}}.{{folder}}.domain
+
+import kotlin.uuid.Uuid
+{{typeImports}}
+
+/** {{Article}} and its rules, that nothing outside of the domain changes. It is immutable: a rule gives its next version. */
+data class {{model}}(
+    val id: {{model}}Id,
+{{properties}}
+    val version: Long = 1,
+)
+
+@JvmInline
+value class {{model}}Id(
+    val value: Uuid,
+)

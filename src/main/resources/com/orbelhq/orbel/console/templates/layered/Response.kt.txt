@@ -1,0 +1,22 @@
+package {{root}}.{{folder}}.http
+
+import com.orbelhq.orbel.http.Versioned
+import kotlin.uuid.Uuid
+import kotlinx.serialization.Serializable
+import {{root}}.{{folder}}.domain.{{model}}
+{{typeImports}}
+
+/** The JSON of {{article}}, whose `ETag` is its version. */
+@Serializable
+data class {{model}}Response(
+    val id: Uuid,
+{{properties}}
+    override val version: Long,
+) : Versioned
+
+fun {{model}}.toResponse(): {{model}}Response =
+    {{model}}Response(
+        id = id.value,
+{{shown}}
+        version = version,
+    )
