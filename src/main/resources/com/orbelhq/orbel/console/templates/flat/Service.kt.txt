@@ -1,0 +1,45 @@
+package {{root}}.{{folder}}
+
+import com.orbelhq.orbel.data.Page
+import com.orbelhq.orbel.data.PageRequest
+import com.orbelhq.orbel.foundation.OrbelApp
+import com.orbelhq.orbel.validation.or
+
+/** Reads and changes the {{many}}: every other domain goes through it. The API answers 404 to an id that no row has. */
+class {{model}}Service(
+    app: OrbelApp,
+) {
+    private val table = app.table<{{model}}, {{model}}Id>("{{table}}")
+
+    suspend fun list(
+        page: PageRequest,
+        params: List{{models}}Params,
+    ): Page<{{model}}> = table.paginate(page) { sort(params.sort) }
+
+    suspend fun find(id: {{model}}Id): {{model}} = table.find(id)
+
+    suspend fun create(params: Create{{model}}Params): {{model}} =
+        table.create(
+            {{model}}(
+{{given}}
+            ),
+        )
+
+    /** Changes the fields given, once `check` accepts what is stored. */
+    suspend fun update(
+        id: {{model}}Id,
+        params: Update{{model}}Params,
+        check: ({{model}}) -> Unit = {},
+    ): {{model}} =
+        table.update(id, check) {
+            it.copy(
+{{changed}}
+            )
+        }
+
+    /** Deletes a row, once `check` accepts what is stored. */
+    suspend fun delete(
+        id: {{model}}Id,
+        check: ({{model}}) -> Unit = {},
+    ): Unit = table.delete(id, check)
+}

@@ -1,0 +1,7 @@
+---
+description: Rules of the Orbel core for Kotlin
+alwaysApply: true
+---
+
+Read and follow @AGENTS.md: it is the single source of rules for this repository. A task is finished only when
+`./gradlew check` passes.

@@ -1,0 +1,42 @@
+package {{root}}.{{folder}}
+
+import com.orbelhq.orbel.data.Page
+import com.orbelhq.orbel.data.PageRequest
+import com.orbelhq.orbel.http.Precondition
+import com.orbelhq.orbel.routing.Created
+import com.orbelhq.orbel.routing.shown
+
+/** Answers the routes of the {{many}}. */
+class {{model}}Controller(
+    private val service: {{model}}Service,
+) {
+    /** A page of the {{many}}, sorted: `?sort=-id`. */
+    suspend fun list(
+        page: PageRequest,
+        params: List{{models}}Params,
+    ): Page<{{model}}Response> = service.list(page, params).map({{model}}::toResponse)
+
+    suspend fun show(id: {{model}}Id): {{model}}Response = service.find(id).toResponse()
+
+    /** Answers 201, with the location of what was created. */
+    suspend fun create(params: Create{{model}}Params): Created<{{model}}Response> {
+        val {{variable}} = service.create(params)
+        return Created({{variable}}.toResponse())
+    }
+
+    /** Changes the fields sent, unless `If-Match` names another version. */
+    suspend fun update(
+        id: {{model}}Id,
+        params: Update{{model}}Params,
+        precondition: Precondition,
+    ): {{model}}Response {
+        val {{variable}} = service.update(id, params) { precondition.shown(it.toResponse()) }
+        return {{variable}}.toResponse()
+    }
+
+    /** Deletes, unless `If-Match` names another version. */
+    suspend fun delete(
+        id: {{model}}Id,
+        precondition: Precondition,
+    ): Unit = service.delete(id) { precondition.shown(it.toResponse()) }
+}

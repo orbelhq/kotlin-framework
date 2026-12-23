@@ -1,0 +1,9 @@
+package {{root}}.{{folder}}.domain
+
+/** Where the {{many}} are kept: a port, that `infrastructure/` implements. */
+interface {{models}} {
+    /** Throws a [{{model}}NotFound] when none has the id. */
+    suspend fun find(id: {{model}}Id): {{model}}
+
+    suspend fun add({{variable}}: {{model}})
+}

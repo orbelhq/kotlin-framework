@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+    branches: [main, '[0-9]+.x']
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run; branch runs always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The wrapper is a binary of the repository: it must be one that Gradle released.
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      # The same command as on a laptop and in the git hooks.
+      - name: ./gradlew check
+        run: ./gradlew --console=plain check
+
+  # The tests of what is stored, on each server besides SQLite.
+  servers:
+    name: Database servers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: orbel
+          POSTGRES_USER: orbel
+          POSTGRES_PASSWORD: orbel
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: orbel
+          MYSQL_ROOT_PASSWORD: orbel
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_DATABASE: orbel
+          MARIADB_ROOT_PASSWORD: orbel
+        ports: ['3307:3306']
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASES: >-
+        postgres://orbel:orbel@127.0.0.1:5432/orbel
+        mysql://root:orbel@127.0.0.1:3306/orbel
+        mysql://root:orbel@127.0.0.1:3307/orbel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: The tests on every database
+        run: ./gradlew --console=plain test
+
+  # The packages of a release, in the empty project and in its two examples. GitHub gives this workflow no access to
+  # another private repository: the job runs once both are public.
+  skeleton:
+    name: Skeleton
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ORBEL_BUNDLE: ${{ github.workspace }}/bundle
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: core
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: orbelhq/kotlin
+          persist-credentials: false
+          path: skeleton
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Write the packages
+        working-directory: core
+        run: sh scripts/bundle.sh "$ORBEL_BUNDLE"
+
+      - name: The empty project
+        working-directory: skeleton
+        run: ./gradlew --console=plain --init-script ../core/scripts/bundle.init.gradle.kts orbelCheck
+
+      - name: The examples
+        working-directory: skeleton
+        run: sh scripts/examples.sh --init-script "$GITHUB_WORKSPACE/core/scripts/bundle.init.gradle.kts"
+
+  duplication:
+    name: Duplication
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # jscpd and its dependencies come from tools/jscpd/package-lock.json, checked against their integrity hashes.
+      - name: Install jscpd from its lockfile
+        run: npm ci --prefix tools/jscpd --ignore-scripts --no-audit --no-fund
+
+      - name: No duplicated code
+        run: >-
+          tools/jscpd/node_modules/.bin/jscpd src/main gradle-plugin/src/main gradle-plugin/check/src/main
+          --min-lines 5 --min-tokens 70 --exit-code 1 --no-tips --reporters console
+
+  single-commit:
+    name: Single commit
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The pull request holds exactly one commit
+        env:
+          COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          if [ "$COMMITS" -ne 1 ]; then
+            echo "::error::Squash this pull request into one commit (it has $COMMITS)."
+            exit 1
+          fi

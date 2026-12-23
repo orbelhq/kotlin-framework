@@ -1,0 +1,33 @@
+version: 2
+updates:
+  # The workflows pin each action to a commit SHA; Dependabot moves the pins forward.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  # The libraries and the tools of gradle/libs.versions.toml, and the Gradle wrapper.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      libraries:
+        patterns: ['*']
+    commit-message:
+      prefix: build
+      include: scope
+
+  # The tool of the job Duplication.
+  - package-ecosystem: npm
+    directory: /tools/jscpd
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope

@@ -1,0 +1,102 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    name: Release notes from CHANGELOG.md
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - name: Copy the version's section of CHANGELOG.md into the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found && /^\[[^]]+\]: / { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+
+          if [ ! -s notes.md ] || ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $version."
+            exit 1
+          fi
+
+          gh release edit "$TAG" --notes-file notes.md
+
+  publish:
+    name: Publish on Maven Central
+    needs: notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The secrets of the publication belong to this environment, which only a tag `v*` may use.
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag is on a branch that reviews protect
+        run: |
+          if ! git branch --remotes --contains HEAD | grep -qE '^ *origin/(main|[0-9]+\.x)$'; then
+            echo "::error::This commit is neither on main nor on a branch of a version."
+            exit 1
+          fi
+
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: The tag names the version of gradle.properties
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="v$(sed -n 's/^version=//p' gradle.properties)"
+          if [ "$TAG" != "$version" ]; then
+            echo "::error::The release is $TAG, gradle.properties says $version."
+            exit 1
+          fi
+
+      - name: ./gradlew check
+        run: ./gradlew --console=plain check
+
+      - name: Write the signed packages
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          test -n "$SIGNING_KEY" || { echo "::error::The environment release has no SIGNING_KEY."; exit 1; }
+          sh scripts/bundle.sh bundle
+
+      # Maven Central checks the whole, then publishes all of it or nothing.
+      - name: Send them to Maven Central
+        env:
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          (cd bundle && zip --quiet --recurse-paths ../bundle.zip .)
+          curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $CENTRAL_TOKEN" \
+            --form bundle=@bundle.zip \
+            "https://central.sonatype.com/api/v1/publisher/upload?name=orbel-$TAG&publishingType=AUTOMATIC"

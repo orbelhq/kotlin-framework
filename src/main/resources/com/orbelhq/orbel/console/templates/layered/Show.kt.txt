@@ -1,0 +1,12 @@
+package {{root}}.{{folder}}.application
+
+import {{root}}.{{folder}}.domain.{{model}}
+import {{root}}.{{folder}}.domain.{{model}}Id
+import {{root}}.{{folder}}.domain.{{models}}
+
+/** Shows {{article}}. */
+class Show{{model}}(
+    private val {{variables}}: {{models}},
+) {
+    suspend fun run(id: {{model}}Id): {{model}} = {{variables}}.find(id)
+}

@@ -1,0 +1,8 @@
+package {{root}}.{{folder}}.domain
+
+/** What the domain refuses. The module of the domain says how HTTP answers each one, and the compiler asks for all. */
+sealed class {{model}}Error(
+    message: String,
+) : Exception(message)
+
+class {{model}}NotFound : {{model}}Error("No {{one}} has this id.")

@@ -1,2 +1,326 @@
-# kotlin-framework
-The core of the Orbel framework for Kotlin: JSON APIs for production, domain by domain.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/art/orbel-logotype-reverse.svg">
+    <img src=".github/art/orbel-logotype.svg" alt="Orbel" width="260">
+  </picture>
+</p>
+
+<p align="center"><strong>Production APIs, domain by domain.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/orbelhq/kotlin-framework/actions/workflows/ci.yml"><img src="https://github.com/orbelhq/kotlin-framework/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
+</p>
+
+## About Orbel
+
+> **Note:** This repository holds the core of Orbel for Kotlin. To build an API, start from the skeleton,
+> [orbelhq/kotlin](https://github.com/orbelhq/kotlin).
+
+Orbel is an open source framework for JSON APIs, organised by business domain. You write a route and a typed function;
+Orbel validates the input, shapes the response, formats every error and documents the route. It follows the same design in
+PHP, Go, Node.js, Rust and Kotlin, and keeps the idioms of each language: here coroutines, value classes, sealed types and
+`kotlinx.serialization`, without reflection at run time.
+
+> **Warning:** Version 0.x is an alpha: its API may still change. It is not ready for production.
+
+- [Start](#start)
+- [A route](#a-route)
+- [Input](#input)
+- [Answers](#answers)
+- [Errors](#errors)
+- [Two forms of a domain](#two-forms-of-a-domain)
+- [The database](#the-database)
+- [Two clients at once](#two-clients-at-once)
+- [A request sent twice](#a-request-sent-twice)
+- [Sessions](#sessions)
+- [Middlewares](#middlewares)
+- [Coroutines](#coroutines)
+- [Tests](#tests)
+- [Going online](#going-online)
+
+## Start
+
+You need a JDK 21, and nothing else: `./orbel` builds the project before it runs a command.
+
+```bash
+git clone https://github.com/orbelhq/kotlin my-api
+cd my-api
+cp .env.example .env
+./orbel make resource Product name:string price:number
+./orbel migrate
+./orbel serve
+```
+
+The API answers on http://localhost:8000, and `/openapi.json` describes it. `./orbel list` shows every command, and
+`./orbel check` says when the work is done.
+
+## A route
+
+A domain declares its routes in one function, and `bootstrap/Routes.kt` lists the domains of each version:
+
+```kotlin
+fun userRoutes(app: OrbelApp): Routes {
+    val users = UserController(UserService(app))
+    return routes {
+        get("/users/{id:int}") {
+            summary = "Show a user"
+            handle(users::show)
+        }
+        post("/users") {
+            summary = "Create a user"
+            handle(users::create)
+        }
+    }
+}
+
+fun api(config: Config): OrbelApp = OrbelApp(config).apply { version(1, userRoutes(this)) }
+```
+
+`handle` takes a `suspend` function of three arguments at most, and the **type** of each one says what it reads:
+
+| Type of the argument                                          | What it is                                                     |
+| ------------------------------------------------------------- | -------------------------------------------------------------- |
+| `Long`, `String`, `Uuid`, or a `value class` such as `UserId` | The next parameter of the path: `{id:int}`, `{key:uuid}`, `{slug}` |
+| A `@Serializable` class                                       | The query of a `GET` or a `DELETE`, the JSON body of the others |
+| `PageRequest`                                                 | `?page=2&per_page=20`                                          |
+| `Precondition`                                                | `If-Match` and `If-None-Match`                                 |
+| `Session<Account>`                                            | Who sends the request, on a route with `requireSession`        |
+| `Call`                                                        | The request itself, for a header                               |
+
+`app.build()` reads every route once and reports **all** the mistakes together: a parameter that no argument takes, two
+routes with the same path, a precondition without a handler that compares it. `./orbel serve` stops there.
+
+In the block of a route: `summary`, `maxBody`, `requireSession(sessions)`, `precondition()`, `requirePrecondition()`,
+`idempotent()`, `cache(1.hours)`, `header(name, description)`, `use(middleware)`. `group("/admin") { ... }` shares some of them
+between routes.
+
+`/v1/users` is also `/users` with `Accept-Version: 1`, and `app.deprecate(1, Deprecation(since, sunset, link))` announces the
+end of a version.
+
+## Input
+
+```kotlin
+@Serializable
+data class CreateUserParams(
+    @Email @Max(254) val email: String,
+    @Min(1) @Max(80) val name: String,
+    val role: Role = Role.READER,
+)
+```
+
+The type and its rules are the check, and the OpenAPI document. A wrong request gets one `422` with every wrong field:
+
+```json
+{"type": "about:blank", "title": "Unprocessable Content", "status": 422, "errors": {"email": ["The email field must be a valid email address."]}}
+```
+
+- The rules: `@Email`, `@Url`, `@Min`, `@Max`, `@Pattern`, `@OneOf`, `@MultipleOf`. An `enum class`, an `Instant` and a `Uuid`
+  say theirs by their type. A field with a default may be left out; one of a nullable type takes `null`.
+- `inStock` is `in_stock` in JSON.
+- `@Min(1)` counts characters, elements or a number. An empty text is a value like any other: `{"email": ""}` is wrong.
+- A `PATCH` tells a field that was not sent from one that was sent as `null` with `Sent`:
+
+```kotlin
+@Serializable
+data class UpdatePostParams(
+    @Min(1) @Max(80) val title: String? = null,          // null is "keep it"
+    val subtitle: Sent<String?> = Sent.Nothing,          // null clears it
+)
+
+post.copy(title = params.title.or(post.title), subtitle = params.subtitle.or(post.subtitle))
+```
+
+## Answers
+
+The type that a handler returns is the answer:
+
+| Returned                                            | Answer                                                               |
+| --------------------------------------------------- | -------------------------------------------------------------------- |
+| `UserResponse`                                      | `200` with `{"data": ...}`                                           |
+| `Page<UserResponse>`                                | `200` with `data` and `meta`                                         |
+| `Created(user)`                                     | `201`, with `Location: /v1/users/7`; `Created(user, location)` for another |
+| `Accepted(job, "/v1/jobs/9", retryAfter = 5.seconds)` | `202`, for work that ends later                                    |
+| `Reply(user, "Set-Cookie" to cookie)`               | `200` with headers of its own                                        |
+| Nothing                                             | `204`                                                                |
+
+A `GET` has an `ETag`, and `304` answers the client that has it already, with the `Cache-Control` and the `Vary` of the
+`200`. A response that implements `Versioned` has its version for tag.
+
+## Errors
+
+Every error is a problem of RFC 9457, `application/problem+json`, whose `instance` names the request in the log.
+
+| Thrown                                          | Answer                                       |
+| ----------------------------------------------- | -------------------------------------------- |
+| By a table: an unknown id, a taken unique value | `404`, `422` with the field                  |
+| `Refusal("The user is already deactivated.")`   | `409`: a business rule that names no status  |
+| `HttpProblem(403, "Not your order.")`           | Its status, for a refusal of HTTP            |
+| Anything else                                   | `500`, logged. Its message shows in debug only |
+
+A domain in layers has its own sealed errors, and its module gives each one a status. The compiler asks for all of them:
+
+```kotlin
+app.problems<OrderError> { error ->
+    when (error) {
+        is OrderNotFound -> ProblemType(404)
+        is OrderClosed -> ProblemType(409, "The order is closed")
+    }
+}
+```
+
+## Two forms of a domain
+
+**Flat**, by default: `./orbel make resource Product name:string price:number` writes `products/`, with a file for each role:
+`ProductRoutes`, `ProductController`, `ProductParams`, `ProductResponse`, `ProductService` and `Product`.
+
+**In layers**, when the rules weigh more than the storage: `./orbel make domain Order customer:string --layered`.
+
+| Folder            | Holds                                                                | May use                                 |
+| ----------------- | -------------------------------------------------------------------- | --------------------------------------- |
+| `domain/`         | The entities, their rules, their errors, the ports                   | Kotlin, `java.time`, `java.math`, `java.util`, itself |
+| `application/`    | A class for each use case                                            | `domain/`, the same Kotlin and `kotlinx.coroutines` |
+| `infrastructure/` | The adapters of the ports                                            | Everything but `http/`                  |
+| `http/`           | The routes, the controller, the params, the responses                | Everything but `infrastructure/`, SQL and `OrbelApp` |
+| `OrderModule.kt`  | Binds the ports, and gives the errors a status                       | All of them                             |
+
+`orbelCheck` reads each name that a file uses, imported or written whole: `java.net.URI` or `com.orbelhq.orbel` in `domain/`, or in
+a folder inside it, does not pass. It also refuses a cycle between two domains.
+
+## The database
+
+SQLite in `storage/database.sqlite` needs nothing. For PostgreSQL, MySQL or MariaDB, add the JDBC driver to
+`build.gradle.kts` and set `DATABASE_URL`: the code of the domains stays the same.
+
+```kotlin
+private val table = app.table<User, UserId>("users", User::email)   // no two users share an email
+
+table.paginate(page) { User::name eqIfSent params.name; sort(params.sort) }
+table.find(id)                                    // 404 when there is none; findOrNull(id), findMany(ids)
+table.create(User(email, name))                   // the row as it is stored, with its id
+table.update(id) { it.copy(name = name) }         // reads, decides and writes under the lock of the row
+table.delete(id)
+```
+
+An id is a number that the table gives, or a `String` or a `Uuid` that the domain gives. `change` lets a rule say no without an
+exception:
+
+```kotlin
+when (val changed = table.change<OrderClosed>(id) { if (it.isPaid) Changed.Refused(OrderClosed()) else Changed.To(it.paid()) }) {
+    is Changed.To -> changed.row
+    is Changed.Refused -> throw changed.error
+    Changed.Missing -> throw OrderNotFound()
+}
+```
+
+A migration is SQL: `./orbel make migration add_age_to_users`, then `./orbel migrate`. The API never applies one when it
+starts. What a table does not say is SQL too, with its values apart, and `transaction` holds several writes together:
+
+```kotlin
+app.database.query("SELECT name FROM users WHERE id > ?", 10) { it.text("name") }
+app.database.transaction { orders.create(order); stock.update(product) { it.less(1) } }
+```
+
+## Two clients at once
+
+```kotlin
+suspend fun update(id: UserId, params: UpdateUserParams, precondition: Precondition): UserResponse =
+    service.update(id, params) { precondition.shown(it.toResponse()) }.toResponse()
+```
+
+The service gives this check to `table.update(id, check) { ... }`, which runs it on the row that it holds: of twenty `PATCH`
+with the same `If-Match`, one gets `200` and nineteen get `412`. In a domain in layers, `precondition.expectedVersion()` is a
+number that the use case compares itself.
+
+Orbel fails closed. A write whose route compares nothing answers `412` to an `If-Match` or an `If-None-Match`; a handler that
+takes a `Precondition` and forgets it is a logged `500`; `requirePrecondition()` answers `428` to a client that sends none.
+
+## A request sent twice
+
+`idempotent()` on a `POST` or a `PATCH` runs it once for each `Idempotency-Key`, and gives the same answer again, with
+`Idempotent-Replayed: true`. The answer is kept in the transaction of the writes: a crash leaves both or none.
+
+`./orbel make migration idempotency` writes its table, without which the API does not start. A key belongs to the account of
+the session, or else to the `Authorization` of the request.
+
+## Sessions
+
+```kotlin
+@Serializable
+data class Account(val userId: UserId)
+
+val sessions = app.sessions<Account>()
+val session = sessions.start("${user.id.value}", Account(user.id))   // session.token goes to the client, once
+```
+
+`requireSession(sessions)` on a route or a group answers `401` without `Authorization: Bearer <token>`, and the handler takes
+`Session<Account>`. Only the hash of a token is stored. `rotate` when the rights change, `end` to sign out, `endAll(account)` when
+a password changes. `SESSION_COOKIE=true` accepts a cookie too, with `X-CSRF-Token` on what changes something.
+`DatabaseSessions(app.database)` shares them between machines.
+
+## Middlewares
+
+`cors("https://app.example.com")` and `throttle(requests = 60, window = 1.minutes)` are given to `app.use(...)`, the first one
+outermost. Yours is a function:
+
+```kotlin
+val requireClient = Middleware { exchange, next ->
+    if ("X-Client" !in exchange.request.headers) throw HttpProblem(403, "Name your client in X-Client.")
+    next()
+}
+```
+
+`app.cache.remember("rates", 1.minutes) { fetchRates() }` keeps slow work for a time, once for all the requests that wait.
+
+## Coroutines
+
+Each request is a coroutine, and everything that waits is `suspend`. A client that leaves cancels its request, and the
+transaction in progress rolls back.
+
+- Run what blocks in `withContext(Dispatchers.IO)`. The tables do it already.
+- Never keep a `CancellationException`: `catch (error: Exception)` in a `suspend fun` catches it too. Catch it first and throw
+  it again, or catch what you expect, `IOException`. `orbelCheck` refuses the rest, and `runCatching`.
+- Two reads at once: `coroutineScope { val a = async { ... }; val b = async { ... } }`. When one fails, the other stops.
+
+## Tests
+
+```kotlin
+class ProductTest {
+    @Test
+    fun `refuses an empty name`() =
+        testApi(::api) { client ->
+            val refused = client.post("/v1/products", """{"name": "", "price": 35.5}""")
+            assertEquals(422, refused.status)
+        }
+}
+```
+
+Each test has an API of its own, on an empty database with the migrations of the project, and calls it without a server.
+`response.data<ProductResponse>()` reads the value, `response.json().at("errors.name.0")` a part of the JSON.
+
+## Going online
+
+- `APP_ENV=production` hides `/openapi.json` and the messages of the internal errors, even with `APP_DEBUG=true`.
+- `APP_HOSTS` names the hosts of the API, and `TRUSTED_PROXIES` the proxies in front of it: without it, every client shares the limit
+  of the proxy.
+- `GET /health` says that the process runs, `GET /ready` that its database answers, with what `app.checks { }` adds.
+- On `SIGTERM`, the server stops listening, answers the requests in flight for `SHUTDOWN_TIMEOUT` seconds, and ends.
+- `./orbel migrate` runs before the new version starts. `compose.yaml` of the skeleton does it.
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how a request goes through the core, and what Orbel does not do, and why;
+- [AGENTS.md](AGENTS.md): the rules of this repository, for humans and coding agents;
+- the [skills](https://github.com/orbelhq/kotlin/tree/HEAD/.ai/skills) of the skeleton: each task, step by step;
+- [CHANGELOG.md](CHANGELOG.md), [UPGRADE.md](UPGRADE.md) and [RELEASES.md](RELEASES.md).
+
+## Contributing
+
+Thank you for considering contributing to Orbel! Read the [contribution guide](CONTRIBUTING.md). Questions, bugs and ideas go
+to the [issues of php-framework](https://github.com/orbelhq/php-framework/issues), whatever the language. Please respect the
+[Code of Conduct](https://github.com/orbelhq/.github/blob/main/CODE_OF_CONDUCT.md), and report a security problem as the
+[security policy](SECURITY.md) says, never in a public issue.
+
+## License
+
+Orbel is open source software licensed under the [MIT license](LICENSE).

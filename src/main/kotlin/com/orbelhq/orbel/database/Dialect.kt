@@ -1,0 +1,131 @@
+package com.orbelhq.orbel.database
+
+import java.sql.SQLException
+import java.sql.SQLTransientConnectionException
+import java.sql.Statement
+import java.util.Properties
+import kotlin.time.Instant
+
+/** The statements that keep the migrations to one process at a time. */
+public class MigrationLock(
+    public val take: String,
+    public val release: String,
+)
+
+/** How JDBC opens a `DATABASE_URL`. */
+public class Source(
+    public val url: String,
+    public val settings: Map<String, String>,
+) {
+    internal fun properties(): Properties = Properties().also { it.putAll(settings) }
+}
+
+/** What differs from a database to another. Nothing else in Orbel asks which one it talks to. */
+public sealed interface Dialect {
+    /** The name that `orbel about` shows. */
+    public val name: String
+
+    /** How a `DATABASE_URL` of this database starts, before the first colon. */
+    public val schemes: Set<String>
+
+    /** The library that the project adds to its `runtimeOnly` dependencies. */
+    public val driver: String
+
+    /** What a person has to know of a migration that failed, when the database undoes a part of it alone. */
+    public val failureNote: String get() = ""
+
+    /** `null` for a database whose first write gives a transaction all of it. */
+    public val migrationLock: MigrationLock? get() = null
+
+    /** What JDBC opens. A connection for `scripts` runs several statements at once, which the others refuse. */
+    public fun source(
+        url: String,
+        scripts: Boolean,
+    ): Source
+
+    /** The name of a table or of a column, whatever it holds. */
+    public fun quote(name: String): String = "\"${name.replace("\"", "\"\"")}\""
+
+    /** The type of an `id` that its table numbers, and never gives twice. */
+    public fun idType(): String
+
+    /** The type of a moment. */
+    public fun timeType(): String
+
+    /** The type of a text beyond 64 KB. */
+    public fun longTextType(): String = "TEXT"
+
+    /** A moment in a query. */
+    public fun time(moment: Instant): String = moment.toString()
+
+    /**
+     * The end of an `INSERT` that changes these columns of the row that already has its `id`, or leaves that row alone
+     * when there is none to change.
+     */
+    public fun upsert(changed: List<String>): String {
+        val columns = changed.joinToString { "${quote(it)} = excluded.${quote(it)}" }
+        return if (changed.isEmpty()) "ON CONFLICT (id) DO NOTHING" else "ON CONFLICT (id) DO UPDATE SET $columns"
+    }
+
+    /** The end of a `SELECT` that holds its rows until the transaction ends: no other write changes them. */
+    public val rowLock: String get() = " FOR UPDATE"
+
+    /** Runs every statement of a migration. */
+    public fun run(
+        statement: Statement,
+        script: String,
+    ) {
+        statement.execute(script)
+        // The error of a statement comes with its result, and not before.
+        do {
+            val isOver = !statement.moreResults && statement.updateCount < 0
+        } while (!isOver)
+    }
+
+    /** Whether a constraint refused a write: a value that must be unique, or a foreign key. */
+    public fun isConflict(error: SQLException): Boolean
+
+    /** Whether the database could not take the query, which changed nothing. */
+    public fun isBusy(error: SQLException): Boolean
+
+    /** Whether the connection broke before the answer: a write may be made or not. */
+    public fun isLost(error: SQLException): Boolean
+
+    public companion object {
+        private val all = listOf(Sqlite, Postgres, Mysql)
+
+        /** The dialect of a `DATABASE_URL`. The error shows its scheme alone, as a URL may hold a password. */
+        internal fun of(url: String): Dialect {
+            val scheme = url.substringBefore(':')
+            val known = all.flatMap { it.schemes }
+            return all.find { scheme in it.schemes }
+                ?: throw IllegalArgumentException("DATABASE_URL starts with ${known.joinToString(", ") { "$it:" }}, not with $scheme:")
+        }
+    }
+}
+
+/** Nothing answers at the address, or the pool waited for too long. */
+internal fun isUnreachable(error: SQLException): Boolean = error is SQLTransientConnectionException || error.sqlState == "08001"
+
+/** The state of a connection that existed: SQL gives it the class 08. */
+internal fun isBroken(error: SQLException): Boolean = error.sqlState.orEmpty().startsWith("08") && !isUnreachable(error)
+
+/** `postgres://user:p%40ss@localhost:5432/shop?sslmode=require` for JDBC, which takes the user and the password apart. */
+internal fun serverSource(
+    url: String,
+    scheme: String,
+    settings: Map<String, String>,
+): Source {
+    val uri = java.net.URI(url)
+    // The first colon ends the user: the password may hold others.
+    val account = uri.rawUserInfo.orEmpty()
+    val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+    val port = if (uri.port < 0) "" else ":${uri.port}"
+    val login =
+        mapOf("user" to account.substringBefore(':'), "password" to account.substringAfter(':', ""))
+            .mapValues { decoded(it.value) }
+            .filterValues(String::isNotEmpty)
+    return Source("jdbc:$scheme://${uri.host}$port${uri.rawPath}$query", settings + login)
+}
+
+private fun decoded(text: String): String = java.net.URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8)

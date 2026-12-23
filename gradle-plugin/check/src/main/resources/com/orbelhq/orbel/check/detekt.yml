@@ -1,0 +1,48 @@
+# The limits of Orbel over the defaults of detekt. A function that reaches the threshold is refused.
+complexity:
+  CyclomaticComplexMethod:
+    threshold: 6
+    # Each branch of a `when` is one line that says one thing: the length of the function limits them.
+    ignoreSimpleWhenEntries: true
+  LongMethod:
+    # `orbelCheck` counts the lines itself, without those of a list of routes.
+    active: false
+  LongParameterList:
+    functionThreshold: 4
+    constructorThreshold: 4
+    ignoreDefaultParameters: false
+    ignoreDataClasses: true
+  LargeClass:
+    threshold: 300
+  NestedBlockDepth:
+    threshold: 3
+  TooManyFunctions:
+    # The limits of the files and of the functions already say when a class does too much.
+    active: false
+naming:
+  FunctionNaming:
+    # A test is named by a sentence.
+    functionPattern: '[a-z][a-zA-Z0-9]*|`.+`'
+  InvalidPackageDeclaration:
+    # `orbelCheck` knows the package of a project, which its folders leave out.
+    active: false
+  MatchingDeclarationName:
+    active: false
+performance:
+  SpreadOperator:
+    active: false
+style:
+  MaxLineLength:
+    maxLineLength: 140
+  MagicNumber:
+    active: false
+  ReturnCount:
+    active: false
+  ForbiddenComment:
+    active: true
+  UnusedImports:
+    active: true
+exceptions:
+  TooGenericExceptionCaught:
+    # The rule of the cancellations says what matters of a broad `catch`.
+    active: false

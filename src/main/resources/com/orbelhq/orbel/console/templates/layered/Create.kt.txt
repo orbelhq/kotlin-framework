@@ -1,0 +1,14 @@
+package {{root}}.{{folder}}.application
+
+import {{root}}.{{folder}}.domain.{{model}}
+import {{root}}.{{folder}}.domain.{{models}}
+
+/** Creates {{article}}. */
+class Create{{model}}(
+    private val {{variables}}: {{models}},
+) {
+    suspend fun run({{variable}}: {{model}}): {{model}} {
+        {{variables}}.add({{variable}})
+        return {{variable}}
+    }
+}

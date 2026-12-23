@@ -1,0 +1,21 @@
+package {{root}}.{{folder}}.http
+
+import com.orbelhq.orbel.routing.Created
+import kotlin.uuid.Uuid
+import {{root}}.{{folder}}.application.Create{{model}}
+import {{root}}.{{folder}}.application.Show{{model}}
+import {{root}}.{{folder}}.domain.{{model}}Id
+
+/** Answers the routes of the {{many}}. */
+class {{model}}Controller(
+    private val create: Create{{model}},
+    private val show: Show{{model}},
+) {
+    /** Answers 201, with the location of what was created. */
+    suspend fun create(params: Create{{model}}Params): Created<{{model}}Response> {
+        val {{variable}} = create.run(params.to{{model}}())
+        return Created({{variable}}.toResponse())
+    }
+
+    suspend fun show(id: Uuid): {{model}}Response = show.run({{model}}Id(id)).toResponse()
+}
