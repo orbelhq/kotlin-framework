@@ -153,4 +153,32 @@ internal fun serverSource(
     return Source("jdbc:$scheme://${uri.host}$port${uri.rawPath}$query", settings + login)
 }
 
+/** What is wrong in the address of a replica, if anything. It may hold a password, that the text leaves out. */
+internal fun replicaMistake(
+    url: String,
+    readUrl: String,
+): String? {
+    val dialect = Dialect.of(url)
+    return when {
+        dialect == Sqlite || readUrl.substringBefore(':') !in dialect.schemes -> {
+            "DATABASE_READ_URL names a replica of DATABASE_URL, on a server of the same kind: SQLite has none."
+        }
+
+        hostOf(readUrl) == null -> {
+            "DATABASE_READ_URL names no server."
+        }
+
+        else -> {
+            null
+        }
+    }
+}
+
+private fun hostOf(url: String): String? =
+    try {
+        java.net.URI(url).host
+    } catch (_: java.net.URISyntaxException) {
+        null
+    }
+
 private fun decoded(text: String): String = java.net.URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8)

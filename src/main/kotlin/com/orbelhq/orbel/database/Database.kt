@@ -59,10 +59,12 @@ private class Held(
 public class Database internal constructor(
     internal val config: DatabaseConfig,
     private val forScripts: Boolean,
+    /** The database that this one is the replica of. */
+    private val main: Database? = null,
 ) : AutoCloseable {
     public constructor(config: DatabaseConfig) : this(config, forScripts = false)
 
-    public val dialect: Dialect = Dialect.of(config.url)
+    public val dialect: Dialect = main?.dialect ?: Dialect.of(config.url)
 
     private val opened = lazy(::open)
 
@@ -77,20 +79,20 @@ public class Database internal constructor(
         sql: String,
         vararg parameters: Any?,
         read: (Row) -> R,
-    ): List<R> = prepared(Query(sql, parameters)) { rowsOf(it.executeQuery()) }.map(read)
+    ): List<R> = readable().prepared(Query(sql, parameters)) { rowsOf(it.executeQuery()) }.map(read)
 
     /** Runs a statement, and gives how many rows it found to change. */
     public suspend fun execute(
         sql: String,
         vararg parameters: Any?,
-    ): Int = prepared(Query(sql, parameters)) { it.executeUpdate() }
+    ): Int = writable().prepared(Query(sql, parameters)) { it.executeUpdate() }
 
     /** Runs an `INSERT`, and gives the `id` that the table numbered. */
     public suspend fun insert(
         sql: String,
         vararg parameters: Any?,
     ): Long =
-        prepared(Query(sql, parameters), givesId = true) { statement ->
+        writable().prepared(Query(sql, parameters), givesId = true) { statement ->
             statement.executeUpdate()
             statement.generatedKeys.use { keys ->
                 check(keys.next()) { "The table numbers no id." }
@@ -103,14 +105,25 @@ public class Database internal constructor(
      * are part of it, one at a time. A transaction inside another one is a part of it.
      */
     public suspend fun <R> transaction(work: suspend () -> R): R =
-        if (isInTransaction()) {
+        if (writable().isInTransaction()) {
             work()
         } else {
             holding { together(Held(key, it.connection, isTransaction = true), work) }
         }
 
+    /**
+     * What reads the replica of `DATABASE_READ_URL`, or this database without one. It refuses to write. Inside a transaction of
+     * this database, it reads in the transaction, whose changes the replica has not.
+     */
+    internal fun replica(): Database = Database(config.copy(url = config.readUrl ?: config.url), forScripts = false, main = this)
+
+    /** Where a query reads: a replica has its own connections only when it has a server, and out of a transaction. */
+    private suspend fun readable(): Database = main?.takeIf { config.readUrl == null || it.isInTransaction() } ?: this
+
+    private fun writable(): Database = also { check(main == null) { "The replica only reads: write with app.table and app.database." } }
+
     /** Whether other changes are part of the same transaction. */
-    public suspend fun isInTransaction(): Boolean = currentCoroutineContext()[key]?.isTransaction == true
+    public suspend fun isInTransaction(): Boolean = currentCoroutineContext()[(main ?: this).key]?.isTransaction == true
 
     /** Throws when the database does not answer. */
     public suspend fun ping() {
@@ -242,6 +255,7 @@ public class Database internal constructor(
                 dataSourceProperties = source.properties()
                 maximumPoolSize = config.maxConnections
                 minimumIdle = 0
+                isReadOnly = main != null
                 connectionTimeout = patience.inWholeMilliseconds
                 // The first query says what is wrong, with the error of the driver.
                 initializationFailTimeout = -1

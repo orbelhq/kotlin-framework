@@ -221,6 +221,19 @@ app.database.query("SELECT name FROM users WHERE id > ?", 10) { it.text("name") 
 app.database.transaction { orders.create(order); stock.update(product) { it.less(1) } }
 ```
 
+`DATABASE_READ_URL`, optional, names a replica of PostgreSQL, MySQL or MariaDB. `app.replica` reads it, and nothing else does:
+
+```kotlin
+private val reports = app.replica.table<Report, ReportId>("reports")   // or app.replica.database.query(...)
+```
+
+A replica is late by a moment: read there what may be a little old, such as a report. Without the setting, `app.replica` reads
+the database itself, and inside a transaction it reads in the transaction. It refuses to write; a write that `query` hides, such
+as `INSERT ... RETURNING`, is refused by the server of a replica, and by nobody without one or inside a transaction. While the
+replica is down, the routes that read it answer `503` and `/ready` stays `200`. It has as many connections as
+`DATABASE_MAX_CONNECTIONS`. Never reach both through the same database of PgBouncer in transaction mode: it would share the
+connections that only read.
+
 ## Two clients at once
 
 ```kotlin

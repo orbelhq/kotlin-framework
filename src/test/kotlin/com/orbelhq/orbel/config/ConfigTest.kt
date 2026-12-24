@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -44,8 +45,10 @@ class ConfigTest {
     }
 
     @Test
-    fun `bounds the queries and the connections, without a setting too`() {
+    fun `bounds the queries and the connections, without a setting too, and names a replica when one is set`() {
         val config = loadConfig(mapOf("DATABASE_TIMEOUT" to "7", "MAX_CONNECTIONS" to "9"))
+        assertNull(config.database.readUrl)
+        assertEquals("postgres://b/shop", loadConfig(mapOf("DATABASE_READ_URL" to "postgres://b/shop")).database.readUrl)
         assertEquals(7.seconds to 9, config.database.timeout to config.server.maxConnections)
         assertEquals(Config().database.timeout to Config().server.maxConnections, 30.seconds to affordableConnections())
         assertFailsWith<IllegalArgumentException> { DatabaseConfig(timeout = 500.milliseconds) }

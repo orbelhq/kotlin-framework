@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `DATABASE_READ_URL`, optional, names a replica of PostgreSQL, MySQL or MariaDB, and `app.replica` reads it: nothing else does.
+  Without the setting, it reads the database itself. It refuses to write, and reads inside a transaction in that transaction.
+
 ## [0.1.0-alpha.4] - 2026-12-24
 
 ### Added

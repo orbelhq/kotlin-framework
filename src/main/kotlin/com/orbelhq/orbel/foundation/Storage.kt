@@ -22,6 +22,8 @@ internal class Storage(
 ) {
     private val opened = lazy { Database(config.database) }
     val database: Database by opened
+    private val copy = lazy { database.replica() }
+    val replica: Database by copy
     val cache: Cache = Cache(Path.of(config.cachePath))
     val stores: MutableList<SessionStore> = mutableListOf()
 
@@ -48,7 +50,7 @@ internal class Storage(
     }
 
     suspend fun close() {
-        if (opened.isInitialized()) withContext(Dispatchers.IO) { database.close() }
+        withContext(Dispatchers.IO) { listOf(copy, opened).filter { it.isInitialized() }.forEach { it.value.close() } }
     }
 
     /** The `503` of a database that could not answer. */

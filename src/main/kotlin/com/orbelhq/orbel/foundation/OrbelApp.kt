@@ -5,6 +5,7 @@ import com.orbelhq.orbel.config.Config
 import com.orbelhq.orbel.data.Model
 import com.orbelhq.orbel.data.Table
 import com.orbelhq.orbel.database.Database
+import com.orbelhq.orbel.database.replicaMistake
 import com.orbelhq.orbel.http.Deprecation
 import com.orbelhq.orbel.http.Middleware
 import com.orbelhq.orbel.http.ProblemType
@@ -51,6 +52,12 @@ public class OrbelApp(
 
     /** The database of `DATABASE_URL`. An API that names it does not start without it. */
     public val database: Database get() = storage.database
+
+    /**
+     * Reads the replica of `DATABASE_READ_URL`, or the database without this setting: `app.replica.table<Report, Long>("reports")`.
+     * Nothing else reads it. In a transaction, it reads in the transaction. It refuses to write.
+     */
+    public val replica: Replica by lazy { Replica(storage.replica, mistakes) }
 
     /** Keeps values for a time, in files that the processes of a machine share. */
     public val cache: Cache = storage.cache
@@ -184,7 +191,7 @@ public class OrbelApp(
             version.routes.forEach { builder.add(it, "/v$number", listOfNotNull(version.deprecation)) }
         }
         unversioned.forEach(builder::add)
-        val wrong = mistakes + builder.mistakes
+        val wrong = mistakes + builder.mistakes + listOfNotNull(config.database.readUrl?.let { replicaMistake(config.database.url, it) })
         if (wrong.isNotEmpty()) throw WrongApp(wrong)
         val around = Around(middlewares.toList(), failures::recover)
         val router = builder.build()

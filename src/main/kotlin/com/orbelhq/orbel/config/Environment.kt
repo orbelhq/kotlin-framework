@@ -83,6 +83,7 @@ private class Environment(
             url = text("DATABASE_URL", DatabaseConfig().url),
             maxConnections = whole("DATABASE_MAX_CONNECTIONS", DatabaseConfig().maxConnections, 1..Int.MAX_VALUE),
             timeout = duration("DATABASE_TIMEOUT", 30),
+            readUrl = find("DATABASE_READ_URL"),
         )
 
     private fun find(name: String): String? = variables[name]?.ifEmpty { null }

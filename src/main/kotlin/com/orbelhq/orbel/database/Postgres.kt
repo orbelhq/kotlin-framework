@@ -27,9 +27,15 @@ public data object Postgres : Dialect {
 
     /**
      * A text goes to any column that reads one, such as a `UUID`, a `TIMESTAMPTZ` or a `JSONB`. The errors leave out the
-     * values of the rows, which the log would keep.
+     * values of the rows, which the log would keep. A connection that only reads refuses a write out of a transaction too.
      */
-    private val settings = mapOf("stringtype" to "unspecified", "logServerErrorDetail" to "false", "tcpKeepAlive" to "true")
+    private val settings =
+        mapOf(
+            "stringtype" to "unspecified",
+            "logServerErrorDetail" to "false",
+            "tcpKeepAlive" to "true",
+            "readOnlyMode" to "always",
+        )
 
     override fun source(
         config: DatabaseConfig,
