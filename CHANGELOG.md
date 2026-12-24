@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2026-12-24
+
 ### Added
 
 - `app.counter("sign-in")`, for `throttle`: the instances of an API count in the database that they share, in the table
