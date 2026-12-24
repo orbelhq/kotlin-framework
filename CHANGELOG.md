@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-24
+
 ### Added
 
 - `DATABASE_TIMEOUT`, 30 seconds by default: PostgreSQL and MySQL stop a query that takes longer, and the client gets `503`.
