@@ -129,10 +129,11 @@ class ServerTest {
                 journal.log(level, message, fields)
             }
         wired(configOf().copy(logger = failing)) { wire ->
-            val (head) = wire.send(get("/v1/hello")).read()
+            val (head) = wire.send(get("/v1/hello?token=secret")).read()
             assertContains(head, " 500 ")
             assertContains(head, Regex("(?i)\\ndate: \\w{3}, \\d\\d \\w{3} \\d{4} [\\d:]{8} GMT"))
             assertEquals(listOf("no answer"), journal.messages(Level.ERROR))
+            assertEquals("/v1/hello", journal.pathOf("no answer"))
         }
     }
 
@@ -188,11 +189,12 @@ class ServerTest {
     fun `cancels the handler of a client that leaves`() =
         serving(api()) { port, _ ->
             Wire(port).use {
-                it.send(get("/v1/forever"))
+                it.send(get("/v1/forever?token=secret"))
                 started.await()
             }
             withTimeout(5.seconds) { left.await() }
             withTimeout(5.seconds) { while ("request cancelled" !in journal.messages(Level.DEBUG)) delay(5.milliseconds) }
+            assertEquals("/v1/forever", journal.pathOf("request cancelled"))
             assertEquals(emptyList(), journal.messages(Level.ERROR))
         }
 
@@ -207,8 +209,9 @@ class ServerTest {
     @Test
     fun `cuts the answer that comes after WRITE_TIMEOUT`() =
         wired(configOf(Timeouts(write = 100.milliseconds))) { wire ->
-            assertTrue(wire.send(get("/v1/forever")).isClosed())
+            assertTrue(wire.send(get("/v1/forever?token=secret")).isClosed())
             assertEquals(listOf("response cut after WRITE_TIMEOUT"), journal.messages(Level.WARN))
+            assertEquals("/v1/forever", journal.pathOf("response cut after WRITE_TIMEOUT"))
         }
 
     /** The system closes the door a moment after the server does: until then it takes a connection that nothing serves. */

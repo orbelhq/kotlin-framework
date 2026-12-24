@@ -61,10 +61,10 @@ public class Cache(
     ): T = remember(key, lifetime, Load(load, serializer<T>()))
 
     /**
-     * Removes a key, once its value has changed, and tells whether it was there. It waits for the load that runs, whose
-     * value is older.
+     * Removes a key, once its value has changed, and tells whether its value was there, its time not over: of two calls
+     * at once, one alone gets `true`. It waits for the load that runs, whose value is older.
      */
-    public suspend fun delete(key: String): Boolean = turns.wait(key) { disk { folder.delete(nameOf(key)) } }
+    public suspend fun delete(key: String): Boolean = turns.wait(key) { disk { remove(nameOf(key)) } }
 
     /** Removes every key. The files that the cache did not write stay. */
     public suspend fun clear(): Unit = disk { entries().forEach(folder::delete) }
@@ -110,6 +110,11 @@ public class Cache(
     }
 
     private fun entries(): List<String> = folder.names().filter(entryName::matches)
+
+    private fun remove(name: String): Boolean {
+        val isKept = read(name) != null
+        return folder.delete(name) && isKept
+    }
 
     private fun read(name: String): JsonElement? {
         val entry = folder.read(name)?.let { decoded { Json.decodeFromString<Entry>(it) } }

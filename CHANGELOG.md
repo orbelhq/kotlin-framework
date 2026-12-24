@@ -5,6 +5,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `Cache.delete` answers `false` for a value whose time is over: a code that serves once no longer passes after its time.
+  `DatabaseSessions.delete` does the same.
+- The records `request cancelled`, `no answer` and `response cut after WRITE_TIMEOUT` leave the query string out, as the
+  line of each request does.
+
 ## [0.1.0-alpha.1] - 2026-12-24
 
 ### Added

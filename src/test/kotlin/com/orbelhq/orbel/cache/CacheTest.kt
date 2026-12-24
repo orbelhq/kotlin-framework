@@ -75,7 +75,10 @@ class CacheTest {
             assertFalse(cache.delete("a"))
             cache.set("a", 1, 1.minutes)
             folder.resolve("notes.txt").writeText("mine")
+            cache.set("c", 3, 1.minutes)
             clock.ahead = 2.minutes
+            assertFalse(cache.delete("c"))
+            assertEquals(3, folder.listDirectoryEntries().size)
             cache.prune()
             assertEquals(2, folder.listDirectoryEntries().size)
             cache.clear()
