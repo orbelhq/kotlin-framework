@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-24
+
 ### Fixed
 
 - `Cache.delete` answers `false` for a value whose time is over: a code that serves once no longer passes after its time.
