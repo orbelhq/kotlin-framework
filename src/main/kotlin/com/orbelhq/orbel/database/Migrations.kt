@@ -117,7 +117,7 @@ internal suspend fun <R> MigrationLock?.hold(
     if (this == null) return work()
     database.query(take) {}
     try {
-        database.execute(hurry)
+        database.execute(boundWait)
         return work()
     } finally {
         withContext(NonCancellable) { database.query(release) {} }

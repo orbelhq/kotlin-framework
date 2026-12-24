@@ -22,7 +22,7 @@ public data object Postgres : Dialect {
         MigrationLock(
             take = "SELECT pg_advisory_lock(hashtext('orbel.migrations'))",
             release = "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",
-            hurry = "SET lock_timeout = '2s'",
+            boundWait = "SET lock_timeout = '2s'",
         )
 
     /**

@@ -21,6 +21,11 @@ internal class Running {
     @Volatile
     var isOver: Boolean = false
 
+    /** Whether a stop reached the statement, which may have written a part of its work. */
+    @Volatile
+    var isStopped: Boolean = false
+        private set
+
     /** Runs a statement that [stop] may end. */
     fun <S : Statement, R> run(
         statement: S,
@@ -49,11 +54,11 @@ internal class Running {
     @Synchronized
     fun stop() {
         isOver = true
+        isStopped = statement != null
         try {
             statement?.cancel()
         } catch (_: SQLException) {
             // The server is gone: the connection gives up by itself.
-            return
         }
     }
 }
@@ -64,13 +69,13 @@ internal class Running {
  */
 internal suspend fun <R> stoppable(
     threads: CoroutineContext,
-    work: (Running) -> R,
+    running: Running,
+    work: () -> R,
 ): R =
     try {
         coroutineScope {
-            val running = Running()
             val watch = launch(start = CoroutineStart.UNDISPATCHED) { stopAtTheEnd(running) }
-            withContext(threads) { work(running) }.also {
+            withContext(threads) { work() }.also {
                 running.isOver = true
                 watch.cancel()
             }

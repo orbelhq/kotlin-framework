@@ -14,7 +14,7 @@ public class MigrationLock(
     public val take: String,
     public val release: String,
     /** Bounds the wait of a migration for a table, once the lock is taken: every query of the table waits behind it. */
-    public val hurry: String,
+    public val boundWait: String,
 )
 
 /** How much longer than its query a connection waits, for a server that stopped answering. */

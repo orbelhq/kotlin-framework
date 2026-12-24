@@ -47,6 +47,12 @@ private class Held(
     val isTransaction: Boolean,
 ) : AbstractCoroutineContextElement(key) {
     val turn = Mutex()
+
+    /** Whether a query was stopped in the middle: what the databases keep of its transaction differs, so none commits it. */
+    @Volatile
+    var hasStoppedQuery: Boolean = false
+
+    fun requireWhole(): Unit = check(!hasStoppedQuery) { "A query of this transaction was stopped: nothing of it is stored." }
 }
 
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
@@ -100,7 +106,7 @@ public class Database internal constructor(
         if (isInTransaction()) {
             work()
         } else {
-            holding { held -> withContext(Held(key, held.connection, isTransaction = true)) { together(held.connection, work) } }
+            holding { together(Held(key, it.connection, isTransaction = true), work) }
         }
 
     /** Whether other changes are part of the same transaction. */
@@ -156,8 +162,20 @@ public class Database internal constructor(
             }
         }
 
-    private suspend fun <R> blocking(work: (Connection, Running) -> R): R =
-        holding { held -> held.turn.withLock { stoppable(threads) { work(held.connection, it) } } }
+    private suspend fun <R> blocking(work: (Connection, Running) -> R): R = holding { held -> held.turn.withLock { runOn(held, work) } }
+
+    private suspend fun <R> runOn(
+        held: Held,
+        work: (Connection, Running) -> R,
+    ): R {
+        held.requireWhole()
+        val running = Running()
+        try {
+            return stoppable(threads, running) { work(held.connection, running) }
+        } finally {
+            if (running.isStopped && held.isTransaction) held.hasStoppedQuery = true
+        }
+    }
 
     /** Gives the connection that the coroutine holds, or takes one for the time of `work`. */
     private suspend fun <R> holding(work: suspend (Held) -> R): R {
@@ -191,20 +209,22 @@ public class Database internal constructor(
     }
 
     private suspend fun <R> together(
-        connection: Connection,
+        held: Held,
         work: suspend () -> R,
     ): R {
+        val connection = held.connection
         withContext(threads) { connection.autoCommit = false }
         try {
-            val result = work()
+            val result = withContext(held) { work() }
             currentCoroutineContext().ensureActive()
+            held.requireWhole()
             always {
                 connection.commit()
                 connection.autoCommit = true
             }
             return result
         } catch (error: Throwable) {
-            always { undo(connection, error) }
+            always { if (!undo(connection, error)) opened.value.evictConnection(connection) }
             throw error
         }
     }
@@ -240,15 +260,19 @@ internal fun requireDriver(
     }
 }
 
-/** What breaks as the transaction is undone does not hide why it was. */
+/**
+ * Undoes a transaction, and gives whether the connection is as it was before: one that is not serves no other request. What
+ * breaks here does not hide the reason.
+ */
 internal fun undo(
     connection: Connection,
     reason: Throwable,
-) {
+): Boolean =
     try {
         connection.rollback()
         connection.autoCommit = true
+        true
     } catch (error: SQLException) {
         reason.addSuppressed(error)
+        false
     }
-}
