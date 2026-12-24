@@ -32,7 +32,7 @@ public data object Mysql : Dialect {
         MigrationLock(
             take = "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), 31536000)",
             release = "SELECT RELEASE_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64))",
-            hurry = "SET SESSION lock_wait_timeout = 2",
+            boundWait = "SET SESSION lock_wait_timeout = 2",
         )
 
     /** One statement at a time: a query that a client changed by mistake never runs a second one. */

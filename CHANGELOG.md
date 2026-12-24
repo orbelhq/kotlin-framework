@@ -8,13 +8,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `DATABASE_TIMEOUT`, 30 seconds by default: PostgreSQL and MySQL stop a query that takes longer, and the client gets `503`.
-  A connection whose server stopped answering is given up 5 seconds later.
+  A connection whose server stopped answering is given up 5 seconds later. `DatabaseConfig` refuses less than one second.
 - `MAX_CONNECTIONS`: the server closes the connections beyond it. By default, as many as the memory and the open files of the
   process allow; one client that is no trusted proxy takes a fourth of them.
 
 ### Changed
 
-- A client that leaves stops its query in the database.
+- A client that leaves stops its query in the database. The transaction of a query that was stopped stores nothing.
 - A migration that waits 2 seconds for a table fails, instead of holding back every query of that table.
 - What has expired is deleted 1,000 rows at a time.
 - A `RateCounter` that throws, gives less than 1 or does not answer within 5 seconds has the request refused with `503`.

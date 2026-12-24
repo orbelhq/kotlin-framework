@@ -7,6 +7,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class ConfigTest {
@@ -47,6 +48,7 @@ class ConfigTest {
         val config = loadConfig(mapOf("DATABASE_TIMEOUT" to "7", "MAX_CONNECTIONS" to "9"))
         assertEquals(7.seconds to 9, config.database.timeout to config.server.maxConnections)
         assertEquals(Config().database.timeout to Config().server.maxConnections, 30.seconds to affordableConnections())
+        assertFailsWith<IllegalArgumentException> { DatabaseConfig(timeout = 500.milliseconds) }
     }
 
     @Test

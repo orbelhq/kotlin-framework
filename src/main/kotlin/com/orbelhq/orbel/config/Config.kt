@@ -65,6 +65,10 @@ public data class DatabaseConfig(
     /** For a query, `DATABASE_TIMEOUT`, in whole seconds. SQLite, which has no server, bounds none. */
     val timeout: Duration = 30.seconds,
 ) {
+    init {
+        require(timeout >= 1.seconds) { "DATABASE_TIMEOUT is one second or more: JDBC reads less as no limit." }
+    }
+
     /** The URL may hold a password: neither a log nor an error shows it. */
     override fun toString(): String = "DatabaseConfig(${url.substringBefore(':')}, $maxConnections)"
 }
