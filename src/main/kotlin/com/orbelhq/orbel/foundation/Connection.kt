@@ -31,6 +31,7 @@ internal class Service(
     val arrival = Arrival(api.config)
     val timeouts = api.config.server.timeouts
     val logger = api.config.logger
+    val room = Room(api.config.server, logger)
 }
 
 /** Whom an answer goes to, and what follows it. */
@@ -140,7 +141,7 @@ internal class Connection(
         head: HttpRequest,
     ): Incoming {
         val thread = context.executor()
-        return Incoming(begin = { thread.execute { begin(context, head) } }, ask = { thread.execute { askForBody(context) } })
+        return Incoming(begin = { thread.execute { begin(context, head) } }, ask = { thread.execute { askForBody(context) } }, service.room)
     }
 
     /** A client that asks first sends nothing before this answer (RFC 9110 §10.1.1). */
@@ -270,6 +271,7 @@ internal class Connection(
 
     private fun leave() {
         visit?.alarm?.cancel(false)
+        visit?.body?.free()
         visit = null
     }
 

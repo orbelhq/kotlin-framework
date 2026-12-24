@@ -39,12 +39,13 @@ Any error → application/problem+json (RFC 9457): an HttpProblem as it says, an
 ## Coroutines
 
 A handler is a `suspend` function in the coroutine of its request. A client that leaves, or `WRITE_TIMEOUT`, cancels it: a
-transaction in progress rolls back and its connection goes back to the pool.
+transaction in progress rolls back, its query stops in the database, and its connection goes back to the pool.
 
 - What blocks, JDBC and the files, runs in `Dispatchers.IO`. `Database` limits it to `DATABASE_MAX_CONNECTIONS`: a query that
   waits for its turn holds no thread.
 - The connection of a transaction is an element of the coroutine context. A table that was made when the API started
   writes in the transaction of the request that uses it, and a child coroutine is part of it.
+- `Room` keeps the connections and the bodies within a part of the memory: a process that has none left never answers again.
 - `CancellationException` always goes on. `orbelCheck` refuses a broad `catch` or a `runCatching` that would keep it.
 - `Server.stop()` closes the door, answers the requests in flight for `SHUTDOWN_TIMEOUT`, then closes the database.
 

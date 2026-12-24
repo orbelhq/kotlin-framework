@@ -1,16 +1,27 @@
 package com.orbelhq.orbel.database
 
+import com.orbelhq.orbel.config.DatabaseConfig
 import java.sql.SQLException
 import java.sql.SQLTransientConnectionException
 import java.sql.Statement
 import java.util.Properties
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** The statements that keep the migrations to one process at a time. */
 public class MigrationLock(
     public val take: String,
     public val release: String,
+    /** Bounds the wait of a migration for a table, once the lock is taken: every query of the table waits behind it. */
+    public val hurry: String,
 )
+
+/** How much longer than its query a connection waits, for a server that stopped answering. */
+private val grace = 5.seconds
+
+/** How long a connection waits for its server. Without an answer by then, it is lost. */
+internal val DatabaseConfig.silence: Duration get() = timeout + grace
 
 /** How JDBC opens a `DATABASE_URL`. */
 public class Source(
@@ -39,9 +50,17 @@ public sealed interface Dialect {
 
     /** What JDBC opens. A connection for `scripts` runs several statements at once, which the others refuse. */
     public fun source(
-        url: String,
+        config: DatabaseConfig,
         scripts: Boolean,
     ): Source
+
+    /** Has the database stop a query that takes longer. */
+    public fun limit(
+        statement: Statement,
+        time: Duration,
+    ) {
+        statement.queryTimeout = time.inWholeSeconds.toInt()
+    }
 
     /** The name of a table or of a column, whatever it holds. */
     public fun quote(name: String): String = "\"${name.replace("\"", "\"\"")}\""

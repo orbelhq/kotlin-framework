@@ -10,8 +10,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.TestFactory
 import java.sql.DriverManager
 import java.sql.SQLException
@@ -24,6 +26,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private suspend fun createNotes(database: Database) {
@@ -37,6 +41,14 @@ private suspend fun createNotes(database: Database) {
 private suspend fun Database.names() = query("SELECT name FROM notes ORDER BY id") { it.text("name") }
 
 private suspend fun Database.add(name: String) = insert("INSERT INTO notes (name) VALUES (?)", name)
+
+/** A query that nothing ends but a stop. */
+private fun endless(dialect: Dialect) =
+    when (dialect) {
+        Sqlite -> "WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers) SELECT COUNT(*) FROM numbers"
+        Postgres -> "SELECT pg_sleep(600)"
+        Mysql -> "SELECT SLEEP(600)"
+    }
 
 class DatabaseTest {
     @TestFactory
@@ -115,6 +127,30 @@ class DatabaseTest {
                 }
             }
             coroutineScope { repeat(8) { launch { database.ping() } } }
+        }
+
+    @TestFactory
+    fun `stops in the database the query of a client that leaves`() =
+        onEach { database ->
+            repeat(3) {
+                val request = launch(Dispatchers.Default) { database.query(endless(database.dialect)) {} }
+                delay(300.milliseconds)
+                withTimeout(5.seconds) { request.cancelAndJoin() }
+                assertTrue(request.isCancelled)
+            }
+            database.ping()
+        }
+
+    @TestFactory
+    fun `stops a query that takes longer than its time, and is busy`() =
+        onEach { database ->
+            Database(database.config.copy(timeout = 1.seconds)).use { hurried ->
+                // SQLite bounds no query: there, the one of a client that leaves alone is stopped.
+                if (hurried.dialect == Sqlite) return@use
+                val error = assertFailsWith<SQLException> { hurried.query(endless(hurried.dialect)) {} }
+                assertEquals(Outage.BUSY, hurried.outageOf(error))
+                hurried.ping()
+            }
         }
 
     @TestFactory

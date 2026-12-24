@@ -36,6 +36,11 @@ public data class ServerConfig(
     val hosts: List<String> = emptyList(),
     val timeouts: Timeouts = Timeouts(),
     val trustedProxies: TrustedProxies = TrustedProxies(emptyList()),
+    /**
+     * The most connections at once, `MAX_CONNECTIONS`: by default, as many as the memory and the open files of the process
+     * allow. One client that is no trusted proxy takes a fourth of them.
+     */
+    val maxConnections: Int = affordableConnections(),
 )
 
 /** How long the server waits, so that a slow client cannot hold a connection forever. */
@@ -57,6 +62,8 @@ public data class DatabaseConfig(
     val url: String = "sqlite:storage/database.sqlite",
     /** The most connections that the process keeps open. */
     val maxConnections: Int = 25,
+    /** For a query, `DATABASE_TIMEOUT`, in whole seconds. SQLite, which has no server, bounds none. */
+    val timeout: Duration = 30.seconds,
 ) {
     /** The URL may hold a password: neither a log nor an error shows it. */
     override fun toString(): String = "DatabaseConfig(${url.substringBefore(':')}, $maxConnections)"

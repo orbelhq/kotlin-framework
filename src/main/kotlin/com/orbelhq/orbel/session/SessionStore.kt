@@ -3,6 +3,7 @@ package com.orbelhq.orbel.session
 import com.orbelhq.orbel.cache.Cache
 import com.orbelhq.orbel.codec.sha256Hex
 import com.orbelhq.orbel.database.Database
+import com.orbelhq.orbel.database.deleteExpired
 import kotlin.time.Clock
 import kotlin.time.Duration
 
@@ -79,7 +80,7 @@ public class DatabaseSessions(
         database.execute("DELETE FROM sessions WHERE id = ? AND expires_at > ?", sha256Hex(key), now()) > 0
 
     override suspend fun prune() {
-        database.execute("DELETE FROM sessions WHERE expires_at <= ?", now())
+        database.deleteExpired("sessions", now())
     }
 
     private fun now(): Long = clock.now().epochSeconds

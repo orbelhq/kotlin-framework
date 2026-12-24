@@ -7,12 +7,19 @@ import com.orbelhq.orbel.http.Request
 import com.orbelhq.orbel.http.Response
 import com.orbelhq.orbel.testing.waiting
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -72,6 +79,21 @@ class ThrottleTest {
             assertEquals(listOf(1, 1, 1, 2, 2), listOf("a", "b", "c", "d", "a").map { counter.hit(it, 1) })
             withContext(Dispatchers.Default) { List(500) { async { counter.hit("z", 2) } }.awaitAll() }
             assertEquals(501, counter.hit("z", 2))
+        }
+
+    private suspend fun Middleware.failure() = assertFailsWith<UncountedRequest> { from("192.0.2.1") }.cause
+
+    @Test
+    fun `lets nobody pass a counter that fails, counts nothing or does not answer`() =
+        waiting {
+            fun limitOf(counter: RateCounter) = Throttle(Limit(5, 60), counter, clock)
+            assertEquals("down", limitOf { _, _ -> error("down") }.failure()?.message)
+            assertEquals("The counter gives 0 for a request.", limitOf { _, _ -> 0 }.failure()?.message)
+            assertIs<TimeoutCancellationException>(limitOf { _, _ -> awaitCancellation() }.failure())
+            val left = launch { limitOf { _, _ -> awaitCancellation() }.from("192.0.2.1") }
+            yield()
+            left.cancelAndJoin()
+            assertTrue(left.isCancelled)
         }
 
     @Test

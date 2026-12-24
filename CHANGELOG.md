@@ -5,6 +5,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `DATABASE_TIMEOUT`, 30 seconds by default: PostgreSQL and MySQL stop a query that takes longer, and the client gets `503`.
+  A connection whose server stopped answering is given up 5 seconds later.
+- `MAX_CONNECTIONS`: the server closes the connections beyond it. By default, as many as the memory and the open files of the
+  process allow; one client that is no trusted proxy takes a fourth of them.
+
+### Changed
+
+- A client that leaves stops its query in the database.
+- A migration that waits 2 seconds for a table fails, instead of holding back every query of that table.
+- What has expired is deleted 1,000 rows at a time.
+- A `RateCounter` that throws, gives less than 1 or does not answer within 5 seconds has the request refused with `503`.
+- The bodies of the requests share an eighth of the memory: beyond it, a request gets `503`.
+- `@Email` takes 254 characters at most.
+- The errors of PostgreSQL leave the values of the rows out of the log.
+- A project stops when its memory is full, for what runs it to start another process.
+
 ## [0.1.0-alpha.2] - 2026-12-24
 
 ### Fixed

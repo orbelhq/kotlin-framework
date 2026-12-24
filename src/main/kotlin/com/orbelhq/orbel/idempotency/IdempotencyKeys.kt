@@ -2,6 +2,7 @@ package com.orbelhq.orbel.idempotency
 
 import com.orbelhq.orbel.config.Config
 import com.orbelhq.orbel.database.Database
+import com.orbelhq.orbel.database.deleteExpired
 import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.http.Request
 import com.orbelhq.orbel.http.Response
@@ -65,7 +66,7 @@ internal class IdempotencyKeys(
 
     /** Deletes the keys whose answer is no longer kept. */
     suspend fun prune() {
-        database.execute("DELETE FROM idempotency_keys WHERE expires_at <= ?", now())
+        database.deleteExpired("idempotency_keys", now())
     }
 
     /** The answer that the key already got, `null` when the attempt has just taken the key. */

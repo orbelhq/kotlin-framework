@@ -49,7 +49,9 @@ public class OrbelPlugin : Plugin<Project> {
         project.extensions.configure(JavaApplication::class.java) { program ->
             program.applicationName = "orbel"
             program.mainClass.set(project.provider { "${project.group}.MainKt" })
-            program.applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
+            program.applicationDefaultJvmArgs =
+                // A process without memory never answers again: it stops, and what runs it starts another one.
+                listOf("--enable-native-access=ALL-UNNAMED", "-XX:+ExitOnOutOfMemoryError")
         }
         project.extensions.configure(DistributionContainer::class.java) { distributions ->
             distributions.named("main") { it.distributionBaseName.set("orbel") }

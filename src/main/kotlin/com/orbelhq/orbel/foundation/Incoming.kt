@@ -13,6 +13,7 @@ internal class Incoming(
     private val begin: () -> Unit,
     /** Asks for the next part, once a part was read. The connection knows whether there is one. */
     private val ask: () -> Unit,
+    private val room: Room,
 ) : RequestBody {
     private val parts = Channel<ByteArray>(Channel.UNLIMITED)
 
@@ -23,13 +24,26 @@ internal class Incoming(
     var isWhole: Boolean = false
         private set
 
+    /** What the body holds of the room. */
+    private var held = 0L
+
     /** Takes a part, on the thread of the connection. */
     fun receive(content: HttpContent) {
-        val problem = malformed(content)
-        val bytes = ByteArray(content.content().readableBytes()).also(content.content()::readBytes)
-        isWhole = content is LastHttpContent && problem == null
-        parts.trySend(bytes)
-        if (isWhole || problem != null) end(problem)
+        val size = content.content().readableBytes()
+        val problem = malformed(content) ?: full(size)
+        if (problem != null) return end(problem)
+        held += size
+        parts.trySend(ByteArray(size).also(content.content()::readBytes))
+        isWhole = content is LastHttpContent
+        if (isWhole) end(null)
+    }
+
+    private fun full(size: Int): HttpProblem? = if (room.take(size)) null else busy()
+
+    /** Gives back the memory of the body, once its request is over, on the thread of the connection. */
+    fun free() {
+        room.give(held)
+        held = 0
     }
 
     fun end(problem: HttpProblem?) {

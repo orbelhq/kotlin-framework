@@ -12,7 +12,7 @@ private val oneTag = Regex(TAG)
 
 private val gzipEnd = Regex("-gzip\"$")
 
-private val tagList = Regex("""\s*$TAG(\s*,\s*$TAG)*\s*""")
+private val listEnd = Regex("""\s*(,\s*|$)""")
 
 private val versionText = Regex("""[\x21\x23-\x7E]+""")
 
@@ -43,9 +43,23 @@ internal fun gzipTag(tag: String): String = tag.removeSuffix("\"") + "-gzip\""
 internal fun listedTags(header: String?): List<String> =
     when {
         header == null || header.trim() == "*" -> listOfNotNull(header?.trim())
-        tagList.matches(header) -> oneTag.findAll(header).map { it.value.replace(gzipEnd, "\"") }.toList()
-        else -> emptyList()
+        else -> tagsOf(header.trim()).orEmpty().map { it.replace(gzipEnd, "\"") }
     }
+
+/** One tag after the other, in a loop: a regular expression of the whole list goes down the stack for each tag. */
+private fun tagsOf(list: String): List<String>? {
+    val tags = mutableListOf<String>()
+    var at = 0
+    var isOpen = true
+    while (isOpen) {
+        val tag = oneTag.matchAt(list, at) ?: return null
+        val end = listEnd.matchAt(list, tag.range.last + 1) ?: return null
+        tags += tag.value
+        at = end.range.last + 1
+        isOpen = ',' in end.value
+    }
+    return tags
+}
 
 /** The comparison of `If-None-Match` is weak (RFC 9110 §13.1.2): `W/` counts on neither side. */
 internal fun matchesWeakly(

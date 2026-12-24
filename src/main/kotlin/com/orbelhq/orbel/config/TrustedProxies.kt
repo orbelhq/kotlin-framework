@@ -28,7 +28,7 @@ public class TrustedProxies(
         return hops.drop(client).firstOrNull { bytesOf(it) != null }.orEmpty()
     }
 
-    private fun isTrusted(address: String): Boolean {
+    internal fun isTrusted(address: String): Boolean {
         val bytes = bytesOf(address)
         return bytes != null && networks.any { it.holds(bytes) }
     }

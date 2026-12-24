@@ -1,13 +1,15 @@
 package com.orbelhq.orbel.database
 
+import com.orbelhq.orbel.config.DatabaseConfig
 import java.sql.SQLException
+import java.sql.SQLTimeoutException
 import kotlin.time.Instant
 
 /** A duplicate entry, a row that others point to, a row that points to none. */
 private val conflicts = setOf(1062, 1451, 1452)
 
-/** Too many connections, a wait for a lock that is too long, a deadlock. */
-private val busy = setOf(1040, 1205, 1213)
+/** Too many connections, a wait for a lock that is too long, a deadlock, a query that was stopped. */
+private val busy = setOf(1040, 1205, 1213, 1317)
 
 /** The server stops, or a person ends the connection. */
 private val lost = setOf(1053, 1927, 3169)
@@ -30,15 +32,17 @@ public data object Mysql : Dialect {
         MigrationLock(
             take = "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), 31536000)",
             release = "SELECT RELEASE_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64))",
+            hurry = "SET SESSION lock_wait_timeout = 2",
         )
 
     /** One statement at a time: a query that a client changed by mistake never runs a second one. */
     override fun source(
-        url: String,
+        config: DatabaseConfig,
         scripts: Boolean,
     ): Source {
         val times = mapOf("connectionTimeZone" to "UTC", "forceConnectionTimeZoneToSession" to "true")
-        return serverSource(url, "mysql", times + ("allowMultiQueries" to "$scripts"))
+        val silence = if (scripts) emptyMap() else mapOf("socketTimeout" to "${config.silence.inWholeMilliseconds}")
+        return serverSource(config.url, "mysql", times + silence + ("allowMultiQueries" to "$scripts"))
     }
 
     override fun quote(name: String): String = "`${name.replace("`", "``")}`"
@@ -60,7 +64,7 @@ public data object Mysql : Dialect {
 
     override fun isConflict(error: SQLException): Boolean = error.errorCode in conflicts
 
-    override fun isBusy(error: SQLException): Boolean = error.errorCode in busy || isUnreachable(error)
+    override fun isBusy(error: SQLException): Boolean = error.errorCode in busy || error is SQLTimeoutException || isUnreachable(error)
 
     override fun isLost(error: SQLException): Boolean = error.errorCode in lost || isBroken(error)
 }
