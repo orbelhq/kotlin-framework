@@ -10,6 +10,8 @@ import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.http.InvalidInput
 import com.orbelhq.orbel.http.Response
 import com.orbelhq.orbel.http.problemResponse
+import com.orbelhq.orbel.log.causesOf
+import com.orbelhq.orbel.throttle.UncountedRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -18,8 +20,7 @@ import kotlinx.coroutines.ensureActive
 internal class Failures(
     private val config: Config,
     private val problems: Problems,
-    /** The `503` of a database that could not answer. */
-    private val outageOf: (Throwable) -> HttpProblem?,
+    private val storage: Storage,
 ) {
     /** Runs a part of the way of a request. Its error is a response, except the cancellation of a client that left. */
     suspend fun recover(
@@ -40,9 +41,15 @@ internal class Failures(
         exchange: Exchange,
         error: Throwable,
     ): Response {
-        val known = problems.of(error)
+        val known = problems.of(error).let { if (storage.isConflict(it)) conflictOf(it) else it }
         val problem = known as? HttpProblem ?: refusalOf(known) ?: faultOf(exchange, error)
         return problemResponse(problem, exchange.id)
+    }
+
+    /** The error of a query of the project, which may be a bug of it: the log says which constraint. */
+    private fun conflictOf(error: Throwable): WriteConflict {
+        config.logger.info("a constraint refused a query", "error" to causesOf(error))
+        return WriteConflict(error)
     }
 
     private fun faultOf(
@@ -50,9 +57,19 @@ internal class Failures(
         error: Throwable,
     ): HttpProblem {
         val request = exchange.request
-        config.logger.error("internal error", "error" to error, "method" to request.method, "path" to request.path)
-        return outageOf(error) ?: HttpProblem(500, if (config.debug) error.message ?: "$error" else "")
+        val outage = storage.outageOf(error)
+        // An outage fails every request the same way: its causes are enough, without a stack for each one.
+        val (message, cause) = if (outage == null) "internal error" to error else "outage" to causesOf(error)
+        config.logger.error(message, "error" to cause, "method" to request.method, "path" to request.path)
+        return outage ?: unexpected(error)
     }
+
+    private fun unexpected(error: Throwable): HttpProblem =
+        when {
+            error is UncountedRequest -> busy()
+            config.debug -> HttpProblem(500, error.message ?: "$error")
+            else -> HttpProblem(500, "")
+        }
 }
 
 /** The errors of a business rule and of the storage that a client may know. */

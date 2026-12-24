@@ -5,6 +5,28 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `app.counter("sign-in")`, for `throttle`: the instances of an API count in the database that they share, in the table
+  `counters`.
+
+### Changed
+
+- A request that lasts gets `503` a little before `WRITE_TIMEOUT`, two seconds by default, instead of a connection that closes.
+  The log says `no answer in time: WRITE_TIMEOUT`.
+- A query of the project that a constraint refuses gets `409`, as one of a table does, instead of `500`, and a line of the log.
+- The log says `outage`, with the causes on one line, when the database cannot answer. `internal error` keeps its stack.
+- `JsonLogger` leaves the values that a database quotes out of its errors, those of MySQL included, and keeps the names.
+- `/ready` asks what the API needs once a second at most, and waits for 5 seconds.
+- Beyond 100,000 clients in a window, `throttle` counts the new ones by network before it counts them all together.
+- A page after the last one reads no row.
+
+### Fixed
+
+- A session keeps its token when its store fails during `rotate`.
+- What fails to remove its expired rows no longer stops the others.
+- A body read a second time with a smaller limit gets `413`.
+
 ## [0.1.0-alpha.3] - 2026-12-24
 
 ### Added

@@ -1,7 +1,8 @@
 package com.orbelhq.orbel.throttle
 
 /**
- * Beyond this many clients in a window, the new ones share one count: a flood of addresses cannot fill the memory.
+ * Beyond this many clients in a window, the new ones share the count of the network around them, and beyond as many
+ * networks, one count: a flood of addresses cannot fill the memory, and leaves the clients of other networks alone.
  */
 private const val MOST_CLIENTS = 100_000
 
@@ -40,7 +41,21 @@ public class MemoryCounter(
     ): Int {
         if (until != window) counts.clear()
         window = until
-        val isCounted = counts.size < mostClients || client in counts
-        return counts.merge(if (isCounted) client else "others", 1, Int::plus) ?: 1
+        return counts.merge(countOf(client), 1, Int::plus) ?: 1
+    }
+
+    private fun countOf(client: String): String {
+        val network = networkAround(client)
+        return when {
+            client in counts || counts.size < mostClients -> client
+            network in counts || counts.size < 2 * mostClients -> network
+            else -> "others"
+        }
     }
 }
+
+/** How many digits name the /48 network of an IPv6 address: what a site gets, whose /64 are clients. */
+private const val DIGITS_OF_SITE = 12
+
+/** The /24 network of an IPv4 address, the /48 one of an IPv6. */
+private fun networkAround(client: String): String = if ('.' in client) client.substringBeforeLast('.') else client.take(DIGITS_OF_SITE)

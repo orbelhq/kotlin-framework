@@ -13,8 +13,10 @@ import com.orbelhq.orbel.testing.Wire
 import com.orbelhq.orbel.testing.apiOf
 import com.orbelhq.orbel.testing.serving
 import com.orbelhq.orbel.testing.waiting
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -63,6 +65,7 @@ class ServerTest {
                     "slow"
                 }
             }
+            get("/stubborn") { handle { _: Call -> withContext(NonCancellable) { delay(400.milliseconds) } } }
             get("/forever") {
                 handle { _: Call ->
                     started.complete(Unit)
@@ -209,9 +212,9 @@ class ServerTest {
     @Test
     fun `cuts the answer that comes after WRITE_TIMEOUT`() =
         wired(configOf(Timeouts(write = 100.milliseconds))) { wire ->
-            assertTrue(wire.send(get("/v1/forever?token=secret")).isClosed())
+            assertTrue(wire.send(get("/v1/stubborn?token=secret")).isClosed())
             assertEquals(listOf("response cut after WRITE_TIMEOUT"), journal.messages(Level.WARN))
-            assertEquals("/v1/forever", journal.pathOf("response cut after WRITE_TIMEOUT"))
+            assertEquals("/v1/stubborn", journal.pathOf("response cut after WRITE_TIMEOUT"))
         }
 
     /** The system closes the door a moment after the server does: until then it takes a connection that nothing serves. */
@@ -271,12 +274,13 @@ class ServerTest {
                     pruneEvery(1.milliseconds, journal) {
                         count += 1
                         check(count > 1) { "locked" }
+                        if (count == 2) throw CancellationException("stopped")
                         started.complete(Unit)
                         awaitCancellation()
                     }
                 }
             started.await()
             pruned.cancelAndJoin()
-            assertEquals(listOf("what has expired cannot be removed"), journal.messages(Level.WARN))
+            assertEquals(List(2) { "what has expired cannot be removed" }, journal.messages(Level.WARN))
         }
 }

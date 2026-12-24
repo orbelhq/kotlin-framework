@@ -90,8 +90,13 @@ public class Sessions<T>(
     public suspend fun rotate(session: Session<T>): Session<T> =
         withContext(NonCancellable) {
             val current = read(session.token) ?: throw unauthorized(session.token)
-            if (!store.delete(keyOf(session.token))) throw unauthorized(session.token)
-            open(current)
+            // The new one is stored first: a store that fails between the two signs nobody out.
+            val next = open(current)
+            if (!store.delete(keyOf(session.token))) {
+                end(next)
+                throw unauthorized(session.token)
+            }
+            next
         }
 
     /** The `Set-Cookie` header that gives the session to a browser, for an API with `SESSION_COOKIE=true`. */

@@ -62,6 +62,11 @@ public data object Mysql : Dialect {
         return "ON DUPLICATE KEY UPDATE ${(listOf("id = id") + columns).joinToString()}"
     }
 
+    override fun increment(
+        table: String,
+        column: String,
+    ): String = "ON DUPLICATE KEY UPDATE ${quote(column)} = ${quote(table)}.${quote(column)} + 1"
+
     override fun isConflict(error: SQLException): Boolean = error.errorCode in conflicts
 
     override fun isBusy(error: SQLException): Boolean = error.errorCode in busy || error is SQLTimeoutException || isUnreachable(error)

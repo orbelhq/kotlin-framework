@@ -18,7 +18,8 @@ Netty.
 ```text
 Netty → Connection (foundation): one coroutine for each request, its clocks, the hosts of APP_HOSTS (421)
   → OrbelApi.answer: X-Request-Id, traceparent, one line of log at ACCESS_LOG_LEVEL, gzip, default headers
-  1. GET /health, GET /ready    → 200, or 503 while the database or a check of app.checks does not answer
+  1. GET /health, GET /ready    → 200, or 503 while the database or a check of app.checks does not answer,
+                                  asked once a second at most
      GET /openapi.json          → the OpenAPI 3.1 document, in debug only
   2. middlewares of app.use     → the first one outermost: cors(...), throttle(...)
   3. Accept-Version: 1          → /users is /v1/users
@@ -38,8 +39,9 @@ Any error → application/problem+json (RFC 9457): an HttpProblem as it says, an
 
 ## Coroutines
 
-A handler is a `suspend` function in the coroutine of its request. A client that leaves, or `WRITE_TIMEOUT`, cancels it: a
-transaction in progress rolls back, its query stops in the database, and its connection goes back to the pool.
+A handler is a `suspend` function in the coroutine of its request. A client that leaves cancels it, and so
+does `WRITE_TIMEOUT`, a little before it ends, for a `503`: a transaction in progress rolls back, its query stops in the
+database, and its connection goes back to the pool.
 
 - What blocks, JDBC and the files, runs in `Dispatchers.IO`. `Database` limits it to `DATABASE_MAX_CONNECTIONS`: a query that
   waits for its turn holds no thread.
@@ -91,7 +93,8 @@ flat, and `orbelCheck` refuses a cycle between two of them.
 - **A middleware**: `Middleware { exchange, next -> next() }`, given to `app.use`, a group or a route. To refuse a request,
   throw an `HttpProblem`.
 - **A store of sessions**: a `SessionStore`, given to `app.sessions<Account>(store)`.
-- **A counter of requests**: a `RateCounter`, given to `throttle`, that several machines share.
+- **A counter of requests**: a `RateCounter`, given to `throttle`, that several machines share. `app.counter(name)` is the one of the
+  database.
 - **A log**: a `Logger`, in the `Config`.
 - **Who sends a request**: an `Authenticator`, given to `requireSession`.
 

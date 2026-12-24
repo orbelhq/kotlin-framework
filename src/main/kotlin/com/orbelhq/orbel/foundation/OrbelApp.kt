@@ -16,6 +16,8 @@ import com.orbelhq.orbel.session.Session
 import com.orbelhq.orbel.session.SessionStore
 import com.orbelhq.orbel.session.SessionType
 import com.orbelhq.orbel.session.Sessions
+import com.orbelhq.orbel.throttle.DatabaseCounter
+import com.orbelhq.orbel.throttle.RateCounter
 import kotlinx.serialization.serializer
 import kotlin.reflect.KProperty1
 import kotlin.reflect.typeOf
@@ -80,6 +82,24 @@ public class OrbelApp(
         held: SessionType<T>,
         store: SessionStore,
     ): Sessions<T> = Sessions(held, store, config.session).also { storage.stores += store }
+
+    /**
+     * Counts the requests of a limit in the database, for the instances that share it:
+     * `throttle(5, 1.minutes, app.counter("sign-in"))`. Two limits have two names. Each request writes in the database,
+     * a refused one too: keep it for the few routes that need one count, such as a sign-in. Its table is one of your
+     * migrations, the same for each database:
+     *
+     * ```sql
+     * CREATE TABLE counters (id VARCHAR(64) PRIMARY KEY, hits BIGINT NOT NULL, expires_at BIGINT NOT NULL);
+     * CREATE INDEX counters_expires_at ON counters (expires_at);
+     * ```
+     */
+    public fun counter(name: String): RateCounter {
+        if (storage.counters.putIfAbsent(name, DatabaseCounter(database, name)) != null) {
+            mistakes += "app.counter: $name is declared twice."
+        }
+        return storage.counters.getValue(name)
+    }
 
     /** Runs middlewares around every route, the first one outermost: `app.use(cors(...), throttle(...))`. */
     public fun use(vararg middlewares: Middleware) {
@@ -158,7 +178,7 @@ public class OrbelApp(
 
     /** The API, once everything is right. Throws a [WrongApp] with all that is not. */
     public fun build(): OrbelApi {
-        val failures = Failures(config, problems, storage::outageOf)
+        val failures = Failures(config, problems, storage)
         val builder = RouterBuilder(storage.keys, failures::recover)
         versions.forEach { (number, version) ->
             version.routes.forEach { builder.add(it, "/v$number", listOfNotNull(version.deprecation)) }

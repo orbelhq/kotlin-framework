@@ -67,9 +67,17 @@ public fun jsonResponse(
     headers: Headers = Headers(),
 ): Response = Response(status, Headers("Content-Type" to "application/json").with(headers), json.encodeToByteArray())
 
+/** The `413` of a body larger than what its route reads. */
+internal fun tooLarge(limit: Int) = HttpProblem(413, "The request body is larger than $limit bytes.")
+
 /** The same request, whose body may be read twice: for the route, and for what an `Idempotency-Key` stands for. */
 internal fun rereadable(request: Request): Request {
     var held: ByteArray? = null
-    val body = RequestBody { limit -> held ?: request.body.read(limit).also { held = it } }
+    val body =
+        RequestBody { limit ->
+            val bytes = held ?: request.body.read(limit).also { held = it }
+            if (bytes.size > limit) throw tooLarge(limit)
+            bytes
+        }
     return request.copy(body = body)
 }

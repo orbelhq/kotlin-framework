@@ -82,6 +82,6 @@ private fun describe(value: Any?): JsonElement =
         null -> JsonNull
         is Number -> JsonPrimitive(value)
         is Boolean -> JsonPrimitive(value)
-        is Throwable -> JsonPrimitive(value.stackTraceToString())
+        is Throwable -> JsonPrimitive(stackOf(value))
         else -> JsonPrimitive(value.toString())
     }
