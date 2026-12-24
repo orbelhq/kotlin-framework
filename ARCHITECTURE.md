@@ -47,6 +47,8 @@ database, and its connection goes back to the pool.
   waits for its turn holds no thread.
 - The connection of a transaction is an element of the coroutine context. A table that was made when the API started
   writes in the transaction of the request that uses it, and a child coroutine is part of it.
+- `app.replica` reads through a second `Database`, whose connections only read. It gives its queries back to the first one inside a
+  transaction, or without a `DATABASE_READ_URL`.
 - `Room` keeps the connections and the bodies within a part of the memory: a process that has none left never answers again.
 - `CancellationException` always goes on. `orbelCheck` refuses a broad `catch` or a `runCatching` that would keep it.
 - `Server.stop()` closes the door, answers the requests in flight for `SHUTDOWN_TIMEOUT`, then closes the database.

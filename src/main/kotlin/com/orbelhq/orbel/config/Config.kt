@@ -64,6 +64,11 @@ public data class DatabaseConfig(
     val maxConnections: Int = 25,
     /** For a query, `DATABASE_TIMEOUT`, in whole seconds. SQLite, which has no server, bounds none. */
     val timeout: Duration = 30.seconds,
+    /**
+     * A replica of the database, `DATABASE_READ_URL`, on a server of the same kind, that `app.replica` reads. Without one,
+     * it reads the database. It has as many connections, and as much time.
+     */
+    val readUrl: String? = null,
 ) {
     init {
         require(timeout >= 1.seconds) { "DATABASE_TIMEOUT is one second or more: JDBC reads less as no limit." }
