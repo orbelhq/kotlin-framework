@@ -7,6 +7,7 @@ import com.orbelhq.orbel.database.Outage
 import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.idempotency.IdempotencyKeys
 import com.orbelhq.orbel.session.SessionStore
+import com.orbelhq.orbel.throttle.UncountedRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
@@ -37,13 +38,15 @@ internal class Storage(
         if (opened.isInitialized()) withContext(Dispatchers.IO) { database.close() }
     }
 
-    /** The `503` of a database that could not answer. */
+    /** The `503` of a database that could not answer, or of a counter. */
     fun outageOf(error: Throwable): HttpProblem? =
         when (if (opened.isInitialized()) database.outageOf(error) else null) {
-            Outage.BUSY -> HttpProblem(503, "The API is busy. Try again in a moment.", "Retry-After" to "1")
+            Outage.BUSY -> busy()
             Outage.LOST -> HttpProblem(503, LOST)
-            null -> null
+            null -> if (error is UncountedRequest) busy() else null
         }
 }
+
+internal fun busy() = HttpProblem(503, "The API is busy. Try again in a moment.", "Retry-After" to "1")
 
 private const val LOST = "The API lost its connection to the data. Read what is stored before you send a change again."

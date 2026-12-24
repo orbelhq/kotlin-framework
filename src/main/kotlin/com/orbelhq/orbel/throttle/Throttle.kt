@@ -6,9 +6,14 @@ import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.http.Middleware
 import com.orbelhq.orbel.http.Next
 import com.orbelhq.orbel.http.Response
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 private const val BYTES_OF_NETWORK = 8
 
@@ -43,6 +48,14 @@ internal data class Limit(
     }
 }
 
+/** How long a request waits for its count. */
+private val patience = 5.seconds
+
+/** The counter of a limit did not count a request, which is refused with `503`. */
+internal class UncountedRequest(
+    cause: Throwable,
+) : Exception("The counter of a limit did not count a request.", cause)
+
 internal class Throttle(
     private val limit: Limit,
     private val counter: RateCounter,
@@ -54,13 +67,28 @@ internal class Throttle(
     ): Response {
         val now = clock.now().epochSeconds
         val left = limit.seconds - now % limit.seconds
-        val count = counter.hit(networkOf(exchange.address), now + left)
+        val count = count(networkOf(exchange.address), now + left)
         val headers = limit.headers(maxOf(0, limit.requests - count), left)
         if (count > limit.requests) {
             throw HttpProblem(429, "Retry in $left seconds.", *headers.with("Retry-After", "$left").entries.toTypedArray())
         }
         return listed(next(), headers)
     }
+
+    /** A counter that fails, does not answer or counts nothing lifts no limit. */
+    private suspend fun count(
+        client: String,
+        until: Long,
+    ): Int =
+        try {
+            withTimeout(patience) { counter.hit(client, until) }.also { check(it > 0) { "The counter gives $it for a request." } }
+        } catch (error: CancellationException) {
+            // Either the client left, or the counter took too long.
+            currentCoroutineContext().ensureActive()
+            throw UncountedRequest(error)
+        } catch (error: Exception) {
+            throw UncountedRequest(error)
+        }
 }
 
 /** The limit of a sign-in, inside the one of the API, is listed beside it. The same policy is never listed twice. */

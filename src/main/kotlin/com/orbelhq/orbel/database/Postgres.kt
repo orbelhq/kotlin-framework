@@ -1,12 +1,13 @@
 package com.orbelhq.orbel.database
 
+import com.orbelhq.orbel.config.DatabaseConfig
 import java.sql.SQLException
 
 /** restrict_violation, foreign_key_violation, unique_violation, exclusion_violation. */
 private val conflicts = setOf("23001", "23503", "23505", "23P01")
 
-/** serialization_failure, deadlock_detected, lock_not_available, too_many_connections, cannot_connect_now. */
-private val busy = setOf("40001", "40P01", "55P03", "53300", "57P03")
+/** serialization_failure, deadlock_detected, lock_not_available, query_canceled, too_many_connections, cannot_connect_now. */
+private val busy = setOf("40001", "40P01", "55P03", "57014", "53300", "57P03")
 
 /** The server stops. */
 private val lost = setOf("57P01", "57P02")
@@ -21,13 +22,22 @@ public data object Postgres : Dialect {
         MigrationLock(
             take = "SELECT pg_advisory_lock(hashtext('orbel.migrations'))",
             release = "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",
+            hurry = "SET lock_timeout = '2s'",
         )
 
-    /** A text goes to any column that reads one, such as a `UUID`, a `TIMESTAMPTZ` or a `JSONB`. */
+    /**
+     * A text goes to any column that reads one, such as a `UUID`, a `TIMESTAMPTZ` or a `JSONB`. The errors leave out the
+     * values of the rows, which the log would keep.
+     */
+    private val settings = mapOf("stringtype" to "unspecified", "logServerErrorDetail" to "false", "tcpKeepAlive" to "true")
+
     override fun source(
-        url: String,
+        config: DatabaseConfig,
         scripts: Boolean,
-    ): Source = serverSource(url, "postgresql", mapOf("stringtype" to "unspecified"))
+    ): Source {
+        val silence = if (scripts) emptyMap() else mapOf("socketTimeout" to "${config.silence.inWholeSeconds}")
+        return serverSource(config.url, "postgresql", settings + silence)
+    }
 
     override fun idType(): String = "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"
 

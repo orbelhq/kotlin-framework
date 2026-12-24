@@ -141,4 +141,18 @@ class SessionsTest {
             assertEquals(1L, database.query("SELECT COUNT(*) AS n FROM sessions") { it.long("n") }.single())
             assertEquals(true, store.delete("b"))
         }
+
+    @TestFactory
+    fun `removes more expired sessions than one statement takes, and none of the others`() =
+        onEach { database ->
+            val clock = Hand()
+            database.execute("CREATE TABLE sessions (id VARCHAR(64) PRIMARY KEY, content TEXT NOT NULL, expires_at BIGINT NOT NULL)")
+            val store = DatabaseSessions(database, clock)
+            database.transaction { repeat(2_500) { store.write("old $it", "1", 1.minutes) } }
+            store.write("new", "1", 2.hours)
+            clock.ahead = 1.hours
+            store.prune()
+            assertEquals("1", store.read("new"))
+            assertEquals(1L, database.query("SELECT COUNT(*) AS n FROM sessions") { it.long("n") }.single())
+        }
 }

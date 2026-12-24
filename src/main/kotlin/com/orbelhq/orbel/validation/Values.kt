@@ -14,6 +14,9 @@ private val integer = Regex("""-?(0|[1-9]\d*)""")
 
 private val uuid = Regex("""[\da-fA-F]{8}(-[\da-fA-F]{4}){3}-[\da-fA-F]{12}""")
 
+/** RFC 5321 §4.5.3.1.3. A longer text would also cost the regular expression a deep stack. */
+private const val LONGEST_EMAIL = 254
+
 private val emailAddress =
     Regex("""[^\s@<>"(),:;\[\]\\]{1,64}@([A-Za-z\d]([A-Za-z\d-]{0,61}[A-Za-z\d])?\.)+[A-Za-z][A-Za-z\d-]{0,61}[A-Za-z\d]""")
 
@@ -82,7 +85,7 @@ private fun brokenText(
     text: String,
 ): String? =
     when (rule) {
-        is Email -> "must be a valid email address".takeUnless { emailAddress.matches(text) }
+        is Email -> "must be a valid email address".takeUnless { text.length <= LONGEST_EMAIL && emailAddress.matches(text) }
         is Url -> "must be a valid URL".takeUnless { webAddress.matches(text) }
         is OneOf -> "must be one of: ${rule.values.joinToString()}".takeUnless { text in rule.values }
         else -> null

@@ -84,6 +84,15 @@ class PreconditionTest {
     }
 
     @Test
+    fun `reads as many tags as the headers hold, and refuses a list that is broken`() {
+        val many = "\"a\",".repeat(2_000)
+        precondition("If-Match" to "$many \"3\" ").version(3)
+        listOf(many, "$many 3", "\"3\" \"4\"", ",\"3\"").forEach { list ->
+            assertFailsWith<PreconditionFailed>(list) { precondition("If-Match" to list).version(3) }
+        }
+    }
+
+    @Test
     fun `gives the version that If-Match names`() {
         assertEquals(3, precondition("If-Match" to "\"3\"").expectedVersion())
         assertNull(precondition("If-Match" to "*").expectedVersion())

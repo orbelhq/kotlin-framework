@@ -137,23 +137,27 @@ public class Database internal constructor(
 
     /** Runs the statements of a migration. */
     internal suspend fun script(script: String): Unit =
-        blocking { connection -> connection.createStatement().use { dialect.run(it, script) } }
+        blocking { connection, running ->
+            connection.createStatement().use { statement -> running.run(statement) { dialect.run(it, script) } }
+        }
 
     private suspend fun <R> prepared(
         query: Query,
         givesId: Boolean = false,
         run: (PreparedStatement) -> R,
     ): R =
-        blocking { connection ->
+        blocking { connection, running ->
             val prepared = if (givesId) connection.prepareStatement(query.sql, arrayOf("id")) else connection.prepareStatement(query.sql)
             prepared.use { statement ->
                 query.parameters.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
-                run(statement)
+                // A migration takes the time that it needs.
+                if (!forScripts) dialect.limit(statement, config.timeout)
+                running.run(statement, run)
             }
         }
 
-    private suspend fun <R> blocking(work: (Connection) -> R): R =
-        holding { held -> held.turn.withLock { withContext(threads) { work(held.connection) } } }
+    private suspend fun <R> blocking(work: (Connection, Running) -> R): R =
+        holding { held -> held.turn.withLock { stoppable(threads) { work(held.connection, it) } } }
 
     /** Gives the connection that the coroutine holds, or takes one for the time of `work`. */
     private suspend fun <R> holding(work: suspend (Held) -> R): R {
@@ -209,7 +213,7 @@ public class Database internal constructor(
     private suspend fun <R> always(work: () -> R): R = withContext(NonCancellable + threads) { work() }
 
     private fun open(): HikariDataSource {
-        val source = dialect.source(config.url, forScripts)
+        val source = dialect.source(config, forScripts)
         requireDriver(dialect, source.url)
         val settings =
             HikariConfig().apply {

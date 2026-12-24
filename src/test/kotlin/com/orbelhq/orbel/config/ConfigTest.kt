@@ -43,6 +43,13 @@ class ConfigTest {
     }
 
     @Test
+    fun `bounds the queries and the connections, without a setting too`() {
+        val config = loadConfig(mapOf("DATABASE_TIMEOUT" to "7", "MAX_CONNECTIONS" to "9"))
+        assertEquals(7.seconds to 9, config.database.timeout to config.server.maxConnections)
+        assertEquals(Config().database.timeout to Config().server.maxConnections, 30.seconds to affordableConnections())
+    }
+
+    @Test
     fun `never debugs out of the environments of a developer`() {
         assertFalse(loadConfig(mapOf("APP_DEBUG" to "true")).debug)
         assertFalse(loadConfig(mapOf("APP_DEBUG" to "true", "APP_ENV" to "prod")).debug)

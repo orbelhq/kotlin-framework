@@ -1,11 +1,13 @@
 package com.orbelhq.orbel.database
 
+import com.orbelhq.orbel.config.DatabaseConfig
 import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
 import java.sql.Statement
+import kotlin.time.Duration
 
 /** A foreign key, a primary key and a unique value. A missing value is a bug instead. */
 private val conflicts =
@@ -26,10 +28,10 @@ public data object Sqlite : Dialect {
         mapOf("journal_mode" to "WAL", "busy_timeout" to "5000", "foreign_keys" to "true", "transaction_mode" to "IMMEDIATE")
 
     override fun source(
-        url: String,
+        config: DatabaseConfig,
         scripts: Boolean,
     ): Source {
-        val path = url.removePrefix("sqlite:").removePrefix("//")
+        val path = config.url.removePrefix("sqlite:").removePrefix("//")
         require(path.isNotEmpty() && !path.startsWith(":")) {
             "DATABASE_URL names the file of SQLite, such as sqlite:storage/database.sqlite: each connection to $path has its own data."
         }
@@ -40,6 +42,12 @@ public data object Sqlite : Dialect {
             .let(Files::createDirectories)
         return Source("jdbc:sqlite:$path", settings)
     }
+
+    /** Its driver takes this time as the one to wait for the file, and bounds no query with it. */
+    override fun limit(
+        statement: Statement,
+        time: Duration,
+    ): Unit = Unit
 
     /** Without AUTOINCREMENT, a new row may take the id of a deleted one. */
     override fun idType(): String = "INTEGER PRIMARY KEY AUTOINCREMENT"

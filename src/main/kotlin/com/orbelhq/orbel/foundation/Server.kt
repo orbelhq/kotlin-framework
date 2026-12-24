@@ -74,6 +74,7 @@ public class Server(
             .childHandler(
                 object : ChannelInitializer<SocketChannel>() {
                     override fun initChannel(channel: SocketChannel) {
+                        if (!hasRoom(service.room, channel)) return
                         val clocks = Clocks(config.server.timeouts)
                         connections.add(channel)
                         channel.pipeline().addLast(clocks, HttpServerCodec(), FlowControlHandler(), Connection(service, clocks))
@@ -81,6 +82,18 @@ public class Server(
                 },
             )
     }
+}
+
+/** Keeps a place for a connection until it closes, or closes it at once. */
+private fun hasRoom(
+    room: Room,
+    channel: SocketChannel,
+): Boolean {
+    // A client that already left has no address.
+    val address = channel.remoteAddress()?.address?.hostAddress
+    val isIn = address != null && room.enter(address)
+    if (isIn) channel.closeFuture().addListener { room.leave(address) } else channel.close()
+    return isIn
 }
 
 /** Removes what has expired, again and again. A failure is a warning: the API still answers. */

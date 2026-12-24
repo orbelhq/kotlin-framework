@@ -42,7 +42,7 @@ public class Migrations(
 
     /**
      * Applies the migrations that wait, each in a transaction, and gives their names. Of two processes at once, the
-     * second waits for the first.
+     * second waits for the first. A migration that cannot have its table at once fails, and leaves the API running.
      */
     public suspend fun apply(): List<String> =
         Database(config.copy(maxConnections = 1), forScripts = true).use { database ->
@@ -117,6 +117,7 @@ internal suspend fun <R> MigrationLock?.hold(
     if (this == null) return work()
     database.query(take) {}
     try {
+        database.execute(hurry)
         return work()
     } finally {
         withContext(NonCancellable) { database.query(release) {} }

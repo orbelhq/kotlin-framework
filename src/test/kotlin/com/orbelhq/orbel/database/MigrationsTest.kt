@@ -9,6 +9,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.TestFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -74,11 +75,26 @@ class MigrationsTest {
             assertEquals(listOf(null), migrations.list().map { it.appliedAt })
         }
 
+    @TestFactory
+    fun `gives up a table that a long transaction holds, instead of holding back its readers`() =
+        onEach { database ->
+            // SQLite waits for its file, whatever the table.
+            if (database.dialect.migrationLock == null) return@onEach
+            database.execute("CREATE TABLE posts (id INTEGER)")
+            val migrations = Migrations(database.config, Files.createTempDirectory("orbel"))
+            migrations.write("date_posts", "ALTER TABLE posts ADD COLUMN day INTEGER;\n")
+            database.transaction {
+                database.query("SELECT id FROM posts") {}
+                assertFailsWith<FailedMigration> { withTimeout(10.seconds) { migrations.apply() } }
+            }
+            assertEquals(listOf("0001_date_posts.sql"), migrations.apply())
+        }
+
     @Test
     fun `holds a lock for the time of the migrations`() =
         waiting {
             Database(emptyFile()).use { database ->
-                val lock = MigrationLock("SELECT 1", "SELECT nothing")
+                val lock = MigrationLock("SELECT 1", "SELECT nothing", "PRAGMA user_version = 1")
                 val ran = CompletableDeferred<Unit>()
                 assertFailsWith<SQLException> { lock.hold(database) { ran.complete(Unit) } }
                 assertTrue(ran.isCompleted)

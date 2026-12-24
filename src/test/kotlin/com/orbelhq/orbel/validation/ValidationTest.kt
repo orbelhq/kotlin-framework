@@ -124,7 +124,8 @@ class ValidationTest {
         assertRefused("name", "\"\"", "must be at least 2 characters")
         assertRefused("name", "\"Ada Lovelace\"", "must be at most 5 characters")
         assertEquals(emptyMap(), mistakes("""{"name": "😀😀😀😀😀"}"""))
-        listOf("\"\"", "\"a@b\"", "\"a b@example.com\"").forEach { assertRefused("address", it, "must be a valid email address") }
+        val long = "\"a@${"a.".repeat(5_000)}com\""
+        listOf("\"\"", "\"a@b\"", "\"a b@example.com\"", long).forEach { assertRefused("address", it, "must be a valid email address") }
         listOf("\"\"", "\"javascript:alert(1)\"").forEach { assertRefused("site", it, "must be a valid URL") }
         assertRefused("code", "\"ABCD\"", "does not have the expected format")
         assertRefused("pick", "\"\"", "must be one of: a, b")

@@ -24,6 +24,7 @@ import com.orbelhq.orbel.testing.assertProblem
 import com.orbelhq.orbel.testing.at
 import com.orbelhq.orbel.testing.json
 import com.orbelhq.orbel.testing.waiting
+import com.orbelhq.orbel.throttle.throttle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
@@ -37,6 +38,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 sealed class OrderError(
@@ -213,6 +215,17 @@ class OrbelAppTest {
             api.open()
             api.prune()
             api.close()
+        }
+
+    @Test
+    fun `answers a 503 when the counter of a limit fails, and logs why`() =
+        waiting {
+            val journal = Journal()
+            val app = OrbelApp(Config(logger = journal))
+            app.use(throttle(5, 1.minutes) { _, _ -> error("The store is down.") })
+            app.version(1, routes { get("/hello") { handle { _: Call -> "hello" } } })
+            assertProblem(503, "The API is busy. Try again in a moment.", TestClient(app.build()).get("/v1/hello"))
+            assertEquals(listOf("internal error"), journal.messages(Level.ERROR))
         }
 
     @Test

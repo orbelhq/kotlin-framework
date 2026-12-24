@@ -303,6 +303,8 @@ Each test has an API of its own, on an empty database with the migrations of the
 - `APP_ENV=production` hides `/openapi.json` and the messages of the internal errors, even with `APP_DEBUG=true`.
 - `APP_HOSTS` names the hosts of the API, and `TRUSTED_PROXIES` the proxies in front of it: without it, every client shares the limit
   of the proxy.
+- `MAX_CONNECTIONS` bounds the connections, and `DATABASE_TIMEOUT` the seconds of a query. A proxy in front of the API still
+  bounds the connections of each address: a flood from many of them takes the places of the others.
 - `GET /health` says that the process runs, `GET /ready` that its database answers, with what `app.checks { }` adds.
 - On `SIGTERM`, the server stops listening, answers the requests in flight for `SHUTDOWN_TIMEOUT` seconds, and ends.
 - `./orbel migrate` runs before the new version starts. `compose.yaml` of the skeleton does it.

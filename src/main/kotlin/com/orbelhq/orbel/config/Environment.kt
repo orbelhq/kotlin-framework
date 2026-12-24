@@ -50,7 +50,7 @@ private class Environment(
             environment = name,
             debug = flag("APP_DEBUG") && name in debugEnvironments,
             server = server(),
-            database = DatabaseConfig(text("DATABASE_URL", DatabaseConfig().url), connections()),
+            database = database(),
             cachePath = text("CACHE_PATH", "storage/cache"),
             session = SessionConfig(duration("SESSION_LIFETIME", 7200), flag("SESSION_COOKIE")),
             idempotencyLifetime = duration("IDEMPOTENCY_LIFETIME", 86_400),
@@ -63,6 +63,7 @@ private class Environment(
         ServerConfig(
             host = text("HOST", "127.0.0.1"),
             port = whole("PORT", 8000, 0..LAST_PORT),
+            maxConnections = whole("MAX_CONNECTIONS", affordableConnections(), 1..Int.MAX_VALUE),
             hosts = list("APP_HOSTS"),
             timeouts = timeouts(),
             trustedProxies = proxies(),
@@ -77,7 +78,12 @@ private class Environment(
             shutdown = duration("SHUTDOWN_TIMEOUT", 10),
         )
 
-    private fun connections() = whole("DATABASE_MAX_CONNECTIONS", DatabaseConfig().maxConnections, 1..Int.MAX_VALUE)
+    private fun database() =
+        DatabaseConfig(
+            url = text("DATABASE_URL", DatabaseConfig().url),
+            maxConnections = whole("DATABASE_MAX_CONNECTIONS", DatabaseConfig().maxConnections, 1..Int.MAX_VALUE),
+            timeout = duration("DATABASE_TIMEOUT", 30),
+        )
 
     private fun find(name: String): String? = variables[name]?.ifEmpty { null }
 

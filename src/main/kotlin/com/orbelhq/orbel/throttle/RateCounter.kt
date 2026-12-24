@@ -12,7 +12,8 @@ private const val MOST_CLIENTS = 100_000
 public fun interface RateCounter {
     /**
      * Adds a request to the count of a client, and gives it. A count ends at `until`, in seconds since 1970: another
-     * `until` is another count. Two requests at once must both count.
+     * `until` is another count. Two requests at once must both count. A counter that throws, that gives less than 1 or
+     * that does not answer within 5 seconds has the request refused with `503`.
      */
     public suspend fun hit(
         client: String,
