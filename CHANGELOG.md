@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-24
+
 ### Added
 
 - `DATABASE_READ_URL`, optional, names a replica of PostgreSQL, MySQL or MariaDB, and `app.replica` reads it: nothing else does.
