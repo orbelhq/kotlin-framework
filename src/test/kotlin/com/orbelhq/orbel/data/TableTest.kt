@@ -111,6 +111,8 @@ class TableTest {
             assertEquals(listOf("A", "A", "B") to 4L, first.rows.map { it.title } to first.meta.total)
             assertEquals(listOf(2L, 4L), first.rows.take(2).map { it.id.value })
             assertEquals(listOf("C"), books.paginate(PageRequest(2, 3)) { sort("title") }.rows.map { it.title })
+            val past = books.paginate(PageRequest(3, 3))
+            assertEquals(emptyList<Book>() to 4L, past.rows to past.meta.total)
             assertEquals("C", books.first { sort("-title") }?.title)
             assertEquals(4, books.paginate(PageRequest()).rows.size)
             assertFailsWith<IllegalArgumentException> { books.paginate(PageRequest()) { sort("secret") } }

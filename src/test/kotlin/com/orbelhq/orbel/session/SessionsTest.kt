@@ -117,6 +117,19 @@ class SessionsTest {
         }
 
     @Test
+    fun `leaves the client its token when the store fails during a rotation`() =
+        waiting {
+            val kept = CachedSessions(Cache(folder))
+            val failing =
+                object : SessionStore by kept {
+                    override suspend fun delete(key: String): Boolean = error("down")
+                }
+            val session = sessions.start("7", ada)
+            assertFailsWith<IllegalStateException> { app.sessions<Account>(failing).rotate(session) }
+            assertEquals(ada, sessions.find(session.token)?.values)
+        }
+
+    @Test
     fun `forgets a session whose class has changed`() =
         waiting {
             val session = app.sessions<Int>().start("7", 1)

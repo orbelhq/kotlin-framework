@@ -86,6 +86,12 @@ public sealed interface Dialect {
         return if (changed.isEmpty()) "ON CONFLICT (id) DO NOTHING" else "ON CONFLICT (id) DO UPDATE SET $columns"
     }
 
+    /** The end of an `INSERT` that adds one to a column of the row that already has its `id`. */
+    public fun increment(
+        table: String,
+        column: String,
+    ): String = "ON CONFLICT (id) DO UPDATE SET ${quote(column)} = ${quote(table)}.${quote(column)} + 1"
+
     /** The end of a `SELECT` that holds its rows until the transaction ends: no other write changes them. */
     public val rowLock: String get() = " FOR UPDATE"
 

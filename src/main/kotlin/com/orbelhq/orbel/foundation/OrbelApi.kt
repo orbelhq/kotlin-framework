@@ -15,10 +15,11 @@ import com.orbelhq.orbel.routing.Router
 import com.orbelhq.orbel.routing.describe
 import com.orbelhq.orbel.routing.openApiOf
 import com.orbelhq.orbel.routing.unrouted
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** What an API needs besides its routes, and what it does as it starts and stops. */
@@ -46,11 +47,13 @@ public class OrbelApi internal constructor(
     private val pipeline: Pipeline,
     private val lifecycle: Lifecycle,
 ) {
+    private val readiness = Readiness(config.logger, open = lifecycle.open)
+
     /** What the framework answers itself, before the middlewares: a load balancer is never throttled. */
     private val entryPoints: Map<String, suspend (Exchange) -> Response> =
         buildMap {
             put(HEALTH) { healthy() }
-            put(READY, ::readiness)
+            put(READY, ::ready)
             if (config.debug) put(OPENAPI) { uncached(openApi().toString()) }
         }
 
@@ -73,7 +76,7 @@ public class OrbelApi internal constructor(
     private suspend fun logged(exchange: Exchange): Response {
         val request = exchange.request
         val started = TimeSource.Monotonic.markNow()
-        val response = compressed(request, pipeline.failures.recover(exchange) { enter(exchange) })
+        val response = compressed(request, pipeline.failures.recover(exchange) { enterInTime(exchange) })
         val fields =
             mapOf(
                 "method" to request.method,
@@ -86,6 +89,14 @@ public class OrbelApi internal constructor(
         return if (request.method == "HEAD") withoutBody(whole) else whole
     }
 
+    /** Answers before `WRITE_TIMEOUT` cuts the connection: a client that reads nothing cannot tell what happened. */
+    private suspend fun enterInTime(exchange: Exchange): Response {
+        val write = config.server.timeouts.write
+        val response = withTimeoutOrNull(write - minOf(margin, write / 4)) { enter(exchange) }
+        if (response == null) config.logger.warn("no answer in time: WRITE_TIMEOUT", "path" to exchange.request.path)
+        return response ?: throw HttpProblem(503, TOO_LATE)
+    }
+
     private suspend fun enter(exchange: Exchange): Response {
         val entry = entryPoints[exchange.request.path.removeSuffix("/")]
         return when {
@@ -96,14 +107,10 @@ public class OrbelApi internal constructor(
     }
 
     /** A load balancer sends requests to an instance only while what it needs answers. */
-    private suspend fun readiness(exchange: Exchange): Response =
-        try {
-            open()
+    private suspend fun ready(exchange: Exchange): Response =
+        if (readiness.isReady()) {
             healthy()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            config.logger.error("the API is not ready", "error" to error)
+        } else {
             pipeline.failures.answer(exchange, HttpProblem(503, "What the API needs does not answer."))
         }
 
@@ -131,6 +138,11 @@ public class OrbelApi internal constructor(
         val reserved: Set<String> = setOf(HEALTH, READY, OPENAPI, "/docs", "/mcp")
     }
 }
+
+/** The time to send the answer of a request that took too long. */
+private val margin = 2.seconds
+
+private const val TOO_LATE = "The API took too long to answer. Read what is stored before you send a change again."
 
 private fun healthy(): Response = uncached("""{"data":{"status":"ok"}}""")
 

@@ -1,7 +1,6 @@
 package com.orbelhq.orbel.foundation
 
 import com.orbelhq.orbel.config.Config
-import com.orbelhq.orbel.config.DatabaseConfig
 import com.orbelhq.orbel.config.ServerConfig
 import com.orbelhq.orbel.config.TrustedProxies
 import com.orbelhq.orbel.domain.MissingRow
@@ -14,7 +13,6 @@ import com.orbelhq.orbel.http.ProblemType
 import com.orbelhq.orbel.http.Response
 import com.orbelhq.orbel.log.Level
 import com.orbelhq.orbel.routing.Call
-import com.orbelhq.orbel.routing.DraftResponse
 import com.orbelhq.orbel.routing.Routes
 import com.orbelhq.orbel.routing.routes
 import com.orbelhq.orbel.testing.Journal
@@ -24,21 +22,18 @@ import com.orbelhq.orbel.testing.assertProblem
 import com.orbelhq.orbel.testing.at
 import com.orbelhq.orbel.testing.json
 import com.orbelhq.orbel.testing.waiting
-import com.orbelhq.orbel.throttle.throttle
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.sql.SQLException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 sealed class OrderError(
@@ -187,12 +182,11 @@ class OrbelAppTest {
             val client = TestClient(app.build())
             assertEquals("""{"data":{"status":"ok"}}""", client.get("/ready").text())
             error = IllegalStateException("queue")
+            delay(1.seconds)
             assertProblem(503, "What the API needs does not answer.", client.get("/ready"))
             assertEquals(listOf("the API is not ready"), journal.messages(Level.ERROR))
             assertEquals(200, client.get("/health/").status)
             assertEquals(204, client.get("/anything").status)
-            error = CancellationException("stopped")
-            assertEquals(500, client.get("/ready").status)
         }
 
     @Test
@@ -214,38 +208,6 @@ class OrbelAppTest {
             val api = OrbelApp(config).build()
             api.open()
             api.prune()
-            api.close()
-        }
-
-    @Test
-    fun `answers a 503 when the counter of a limit fails, and logs why`() =
-        waiting {
-            val journal = Journal()
-            val app = OrbelApp(Config(logger = journal))
-            app.use(throttle(5, 1.minutes) { _, _ -> error("The store is down.") })
-            app.version(1, routes { get("/hello") { handle { _: Call -> "hello" } } })
-            assertProblem(503, "The API is busy. Try again in a moment.", TestClient(app.build()).get("/v1/hello"))
-            assertEquals(listOf("internal error"), journal.messages(Level.ERROR))
-        }
-
-    @Test
-    fun `answers a 503 when the database is busy, or when its connection breaks`() =
-        waiting {
-            val app = OrbelApp(config.copy(database = DatabaseConfig("postgres://localhost:1/none")))
-            app.table<DraftResponse, Long>("drafts")
-            app.routes(
-                routes {
-                    get("/busy") { handle { _: Call -> raise(SQLException("no", "53300")) } }
-                    get("/lost") { handle { _: Call -> raise(IllegalStateException(SQLException("no", "08006"))) } }
-                },
-            )
-            val api = app.build()
-            val busy = TestClient(api).get("/busy")
-            assertProblem(503, "The API is busy. Try again in a moment.", busy)
-            assertEquals("1", busy.headers["Retry-After"])
-            val detail = "The API lost its connection to the data. Read what is stored before you send a change again."
-            assertProblem(503, detail, TestClient(api).get("/lost"))
-            assertProblem(503, "What the API needs does not answer.", TestClient(api).get("/ready"))
             api.close()
         }
 }

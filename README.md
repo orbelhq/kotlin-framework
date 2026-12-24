@@ -270,6 +270,18 @@ val requireClient = Middleware { exchange, next ->
 }
 ```
 
+The counts of `throttle` live in the memory of the process: two instances let twice as many requests through.
+`throttle(5, 1.minutes, app.counter("sign-in"))` counts in the database that they share, in a table `counters` that one of your
+migrations creates:
+
+```sql
+CREATE TABLE counters (id VARCHAR(64) PRIMARY KEY, hits BIGINT NOT NULL, expires_at BIGINT NOT NULL);
+CREATE INDEX counters_expires_at ON counters (expires_at);
+```
+
+Each request then writes in the database, a refused one too: keep it for the few routes that need one count, such as a sign-in,
+and leave a flood to the proxy.
+
 `app.cache.remember("rates", 1.minutes) { fetchRates() }` keeps slow work for a time, once for all the requests that wait.
 
 ## Coroutines
@@ -307,8 +319,13 @@ Each test has an API of its own, on an empty database with the migrations of the
   bounds the connections of each address: a flood from many of them takes the places of the others.
 - The bodies being read share an eighth of the memory, and none of them can be larger: give more memory to an API whose
   `maxBody` is large, and let the proxy hold a body until it is whole.
-- `GET /health` says that the process runs, `GET /ready` that its database answers, with what `app.checks { }` adds.
-- On `SIGTERM`, the server stops listening, answers the requests in flight for `SHUTDOWN_TIMEOUT` seconds, and ends.
+- `GET /health` says that the process runs, `GET /ready` that its database answers, with what `app.checks { }` adds. It asks them
+  once a second at most.
+- A request that lasts gets `503` a little before `WRITE_TIMEOUT`, two seconds by default, and its handler is cancelled.
+- The database answers a deep page as slowly as it counts the rows before it: a long list needs a filter that has an index.
+- On `SIGTERM`, the server stops listening, answers the requests in flight for `SHUTDOWN_TIMEOUT` seconds, and ends. What runs it
+  waits longer before it kills it: Docker waits for 10 seconds unless `stop_grace_period` says otherwise.
+- A database on another machine is reached over TLS: `?sslmode=verify-full` for PostgreSQL, `?sslMode=VERIFY_IDENTITY` for MySQL.
 - `./orbel migrate` runs before the new version starts. `compose.yaml` of the skeleton does it.
 
 ## Documentation

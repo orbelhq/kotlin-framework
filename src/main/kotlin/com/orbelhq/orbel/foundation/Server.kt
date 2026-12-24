@@ -23,7 +23,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration
@@ -104,13 +103,8 @@ internal suspend fun pruneEvery(
 ) {
     while (true) {
         delay(pause)
-        try {
-            prune()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            logger.warn("what has expired cannot be removed", "error" to error)
-        }
+        val error = failureOf(prune)
+        if (error != null) logger.warn("what has expired cannot be removed", "error" to error)
     }
 }
 

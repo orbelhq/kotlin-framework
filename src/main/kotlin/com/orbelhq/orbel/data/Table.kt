@@ -31,7 +31,8 @@ public class Table<T : Any, I : Any> internal constructor(
     ): Page<T> {
         val selection = Selection<T>().apply(select)
         val total = rows.count(selection)
-        return Page(rows.select(selection, page).map { it.second }, page, total)
+        val isPastTheEnd = page.number > 1 && page.offset >= total
+        return Page(if (isPastTheEnd) emptyList() else rows.select(selection, page).map { it.second }, page, total)
     }
 
     /** The first row that the selection keeps, `null` when there is none. */

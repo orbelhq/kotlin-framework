@@ -76,7 +76,10 @@ class ThrottleTest {
     fun `keeps its memory small, and counts the requests that come together`() =
         waiting {
             val counter = MemoryCounter(mostClients = 2)
-            assertEquals(listOf(1, 1, 1, 2, 2), listOf("a", "b", "c", "d", "a").map { counter.hit(it, 1) })
+            val flood = listOf("10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.1.1", "20010db800010001", "10.0.0.1")
+            // The two first have a count of their own, then two networks, then one for everybody.
+            assertEquals(listOf(1, 1, 1, 2, 1, 1, 2), flood.map { counter.hit(it, 1) })
+            assertEquals(listOf(2, 2), listOf("10.0.1.2", "20010db800010002").map { counter.hit(it, 1) })
             withContext(Dispatchers.Default) { List(500) { async { counter.hit("z", 2) } }.awaitAll() }
             assertEquals(501, counter.hit("z", 2))
         }

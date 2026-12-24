@@ -187,6 +187,7 @@ class JsonBodyTest {
             val request = rereadable(once)
             assertContentEquals(request.body.read(9), request.body.read(9))
             assertEquals(1, reads)
+            assertEquals(413, assertFailsWith<HttpProblem> { request.body.read(0) }.kind.status)
         }
 }
 

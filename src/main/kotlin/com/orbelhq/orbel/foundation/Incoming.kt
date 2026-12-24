@@ -2,6 +2,7 @@ package com.orbelhq.orbel.foundation
 
 import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.http.RequestBody
+import com.orbelhq.orbel.http.tooLarge
 import io.netty.handler.codec.http.HttpContent
 import io.netty.handler.codec.http.LastHttpContent
 import kotlinx.coroutines.channels.Channel
@@ -55,7 +56,7 @@ internal class Incoming(
         begin()
         for (part in parts) {
             whole.write(part)
-            if (whole.size() > limit) throw HttpProblem(413, "The request body is larger than $limit bytes.")
+            if (whole.size() > limit) throw tooLarge(limit)
             ask()
         }
         return whole.toByteArray()
