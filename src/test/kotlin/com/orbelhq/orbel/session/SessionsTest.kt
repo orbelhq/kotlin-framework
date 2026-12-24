@@ -136,8 +136,9 @@ class SessionsTest {
             assertEquals("2", store.read("a"))
             clock.ahead = 1.hours
             assertNull(store.read("a"))
-            store.prune()
             assertFalse(store.delete("a"))
+            store.prune()
+            assertEquals(1L, database.query("SELECT COUNT(*) AS n FROM sessions") { it.long("n") }.single())
             assertEquals(true, store.delete("b"))
         }
 }

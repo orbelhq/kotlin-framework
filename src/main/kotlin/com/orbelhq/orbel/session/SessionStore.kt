@@ -21,7 +21,7 @@ public interface SessionStore {
         lifetime: Duration,
     )
 
-    /** Removes a key, and tells whether it was there: of two calls at once, one alone gets `true`. */
+    /** Removes a key, and tells whether it was there, its time not over: of two calls at once, one alone gets `true`. */
     public suspend fun delete(key: String): Boolean
 
     /** Deletes what has expired. The server does it every hour. */
@@ -74,7 +74,9 @@ public class DatabaseSessions(
         database.execute("INSERT INTO sessions (id, content, expires_at) VALUES (?, ?, ?) $upsert", sha256Hex(key), text, expires)
     }
 
-    override suspend fun delete(key: String): Boolean = database.execute("DELETE FROM sessions WHERE id = ?", sha256Hex(key)) > 0
+    /** What has expired stays for [prune]. */
+    override suspend fun delete(key: String): Boolean =
+        database.execute("DELETE FROM sessions WHERE id = ? AND expires_at > ?", sha256Hex(key), now()) > 0
 
     override suspend fun prune() {
         database.execute("DELETE FROM sessions WHERE expires_at <= ?", now())

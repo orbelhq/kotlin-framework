@@ -38,6 +38,9 @@ private class Visit(
     val head: HttpRequest,
     val body: Incoming?,
 ) {
+    /** What the log says of the request: a query may hold a secret. */
+    val path: String = head.uri().substringBefore('?')
+
     var job: Job? = null
 
     /** What cuts the answer that comes too late. */
@@ -163,11 +166,11 @@ internal class Connection(
             try {
                 respond(context, current)
             } catch (error: CancellationException) {
-                service.logger.debug("request cancelled", "path" to current.head.uri())
+                service.logger.debug("request cancelled", "path" to current.path)
                 throw error
             } catch (error: Throwable) {
                 // The API answers its own errors: this one came out of what surrounds them, such as the access log.
-                service.logger.error("no answer", "error" to error, "path" to current.head.uri())
+                service.logger.error("no answer", "error" to error, "path" to current.path)
                 problemResponse(HttpProblem(500, ""))
             }
         context.executor().execute { send(context, current, response) }
@@ -196,7 +199,7 @@ internal class Connection(
     ) {
         val time = service.timeouts.write.inWholeMilliseconds
         val cut = {
-            service.logger.warn("response cut after WRITE_TIMEOUT", "path" to current.head.uri())
+            service.logger.warn("response cut after WRITE_TIMEOUT", "path" to current.path)
             context.close()
         }
         current.alarm = context.executor().schedule(cut, time, TimeUnit.MILLISECONDS)

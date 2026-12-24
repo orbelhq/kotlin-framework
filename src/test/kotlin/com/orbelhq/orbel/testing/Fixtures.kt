@@ -39,6 +39,8 @@ class Journal : Logger {
     }
 
     fun messages(level: Level) = lines.filter { it.level == level }.map { it.message }
+
+    fun pathOf(message: String) = lines.first { it.message == message }.fields["path"]
 }
 
 /** An API with these routes under `/v1`. */
