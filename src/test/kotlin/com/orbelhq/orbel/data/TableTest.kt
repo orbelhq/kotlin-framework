@@ -2,6 +2,7 @@ package com.orbelhq.orbel.data
 
 import com.orbelhq.orbel.config.Config
 import com.orbelhq.orbel.database.Database
+import com.orbelhq.orbel.database.Outage
 import com.orbelhq.orbel.database.Sqlite
 import com.orbelhq.orbel.domain.MissingRow
 import com.orbelhq.orbel.domain.Refusal
@@ -21,6 +22,7 @@ import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.TestFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -208,10 +210,18 @@ class TableTest {
             val id = booksOf(database).create(Book("A")).id
             val app = appOf(database)
             val books = app.table<Book, BookId>("books")
-            app.database.transaction {
-                books.find(id)
-                database.execute("UPDATE books SET title = 'B' WHERE id = ?", id.value)
-                assertEquals("B", books.update(id) { it }.title)
+
+            suspend fun changeAfterAnother() =
+                app.database.transaction {
+                    books.find(id)
+                    database.execute("UPDATE books SET title = 'B' WHERE id = ?", id.value)
+                    books.update(id) { it }.title
+                }
+            if ("MariaDB" in database.query("SELECT VERSION() AS version") { it.text("version") }.single()) {
+                // It refuses the change instead: the client sends its request again.
+                assertEquals(Outage.BUSY, app.database.outageOf(assertFails { changeAfterAnother() }))
+            } else {
+                assertEquals("B", changeAfterAnother())
             }
             app.build().close()
         }

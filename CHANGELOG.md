@@ -21,6 +21,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - A migration that adds or removes a column no longer fails the requests that read the table in PostgreSQL.
 - On MySQL, a change inside a transaction gives back the row as it is stored, even when another request has just changed it.
+  MariaDB refuses such a change: the client gets `503` with `Retry-After`, instead of `500`.
 
 ## [0.1.0-alpha.6] - 2026-12-25
 
