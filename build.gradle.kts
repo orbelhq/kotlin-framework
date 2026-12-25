@@ -31,7 +31,7 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testRuntimeOnly(libs.junit.launcher)
     testRuntimeOnly(libs.postgres)
-    testRuntimeOnly(libs.mysql)
+    testImplementation(libs.mysql)
     testRuntimeOnly(libs.slf4j.nop)
 }
 

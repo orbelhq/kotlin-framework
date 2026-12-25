@@ -46,7 +46,7 @@ internal class Storage(
     }
 
     /** The log says each change once. The connections that led to the former server close. */
-    private fun watch(now: Access) {
+    internal fun watch(now: Access) {
         if ((lastAccess.getAndSet(now) ?: Access.READ_WRITE) == now) return
         config.logger.warn("the database changed its access", "database" to now.text)
         database.forgetServer()
