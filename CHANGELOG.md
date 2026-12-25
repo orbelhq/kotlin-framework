@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.9] - 2026-12-25
+
 ### Fixed
 
 - On macOS, a session of the cache files that several processes rotate at once could give a session to each:
