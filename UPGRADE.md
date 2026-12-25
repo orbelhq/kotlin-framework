@@ -2,6 +2,11 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## Unreleased
+
+- `dialect.upsert(emptyList())` becomes `dialect.keepsExisting`. MySQL counts one row for it whether the row is new or not: to do
+  something once for each id, create the row and catch `TakenValue`.
+
 ## 0.1.0-alpha.6
 
 - What the requests read of the database at the same time has a limit, an eighth of the memory of Java. In a container, Java takes a

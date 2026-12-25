@@ -105,7 +105,8 @@ public class Table<T : Any, I : Any> internal constructor(
         require("id" !in changed) { "A row of ${model.table} keeps its id." }
         checkFree(changed, id)
         rows.update(id, changed)
-        return find(id)
+        // MySQL gives to a plain read the rows of the start of the transaction: the one that is held may be newer.
+        return rows.hold(id) ?: throw missing(id)
     }
 
     private suspend fun stored(id: JsonElement): T = rows.find(listOf(model.readId(id))).values.single()

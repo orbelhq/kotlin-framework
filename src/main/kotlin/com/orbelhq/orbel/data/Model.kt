@@ -38,6 +38,9 @@ internal class Model<T, I>(
     /** The names that a class has in Kotlin, by the one of their column. */
     private val columns = fields.keys.withIndex().associate { (index, column) -> row.descriptor.getElementName(index) to column }
 
+    /** What a query reads of a row: a migration may add columns meanwhile. */
+    val names: Set<String> get() = fields.keys
+
     /** What no request could make right. */
     val mistakes: List<String> by lazy {
         val own = fields["id"]?.shape

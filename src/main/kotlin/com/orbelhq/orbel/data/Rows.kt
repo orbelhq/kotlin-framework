@@ -20,6 +20,7 @@ internal class Rows<T, I>(
 ) {
     private val dialect = database.dialect
     private val table = dialect.quote(model.table)
+    private val columns = model.names.joinToString(transform = dialect::quote)
 
     /** Whether other changes are part of the same transaction. */
     suspend fun areShared(): Boolean = database.isInTransaction()
@@ -92,7 +93,7 @@ internal class Rows<T, I>(
         }
 
     private suspend fun read(clause: Clause): List<Pair<I, T>> =
-        database.query("SELECT * FROM $table ${clause.sql}", *clause.parameters.toTypedArray()) { model.read(it) }
+        database.query("SELECT $columns FROM $table ${clause.sql}", *clause.parameters.toTypedArray()) { model.read(it) }
 
     private fun whereOf(selection: Selection<T>): Clause {
         val asked = selection.where.map { (property, value) -> model.columnOf(property) to value }

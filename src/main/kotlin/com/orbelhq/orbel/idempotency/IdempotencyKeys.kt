@@ -126,7 +126,7 @@ internal class IdempotencyKeys(
     ): Found? {
         database.execute("DELETE FROM idempotency_keys WHERE id = ? AND expires_at <= ?", attempt.id, now())
         val columns = "id, fingerprint, owner, response, expires_at"
-        val sql = "INSERT INTO idempotency_keys ($columns) VALUES (?, ?, ?, '', ?) ${database.dialect.upsert(emptyList())}"
+        val sql = "INSERT INTO idempotency_keys ($columns) VALUES (?, ?, ?, '', ?) ${database.dialect.keepsExisting}"
         database.execute(sql, attempt.id, attempt.fingerprint, attempt.owner, now() + lease.inWholeSeconds)
         return find(attempt)
     }

@@ -90,14 +90,44 @@ class MigrationsTest {
             assertEquals(listOf("0001_date_posts.sql"), migrations.apply())
         }
 
+    @TestFactory
+    fun `waits as long as it needs for an index that is built outside a transaction`() =
+        onEach { database ->
+            // In SQLite, nothing runs outside a transaction.
+            if (database.dialect == Sqlite) return@onEach
+            database.execute("CREATE TABLE posts (id INTEGER)")
+            val migrations = Migrations(database.config, Files.createTempDirectory("orbel"))
+            val way = if (database.dialect == Postgres) "CONCURRENTLY " else ""
+            migrations.write("index_posts").writeText("-- orbel:no-transaction\nCREATE INDEX ${way}posts_by_id ON posts (id);\n")
+            val applied =
+                database.transaction {
+                    database.execute("INSERT INTO posts (id) VALUES (1)")
+                    List(3) { async(Dispatchers.Default) { migrations.apply() } }.also { delay(3.seconds) }
+                }
+            assertEquals(listOf("0001_index_posts.sql"), withTimeout(20.seconds) { applied.awaitAll() }.flatten())
+        }
+
+    @TestFactory
+    fun `says what to do when a migration outside a transaction fails`() =
+        onEach { database ->
+            val migrations = Migrations(database.config, Files.createTempDirectory("orbel"))
+            migrations.write("broken").writeText("-- orbel:no-transaction\nCREATE NOTHING;\n")
+            val message = assertFailsWith<FailedMigration> { migrations.apply() }.message.orEmpty()
+            assertEquals(database.dialect != Sqlite, "It ran outside a transaction" in message)
+            assertEquals(listOf(null), migrations.list().map { it.appliedAt })
+        }
+
     @Test
     fun `holds a lock for the time of the migrations`() =
         waiting {
             Database(emptyFile()).use { database ->
-                val lock = MigrationLock("SELECT 1", "SELECT nothing", "PRAGMA user_version = 1")
+                val lock = MigrationLock("SELECT 1 AS taken", "SELECT nothing", boundWait = { "PRAGMA user_version = $it" })
                 val ran = CompletableDeferred<Unit>()
                 assertFailsWith<SQLException> { lock.hold(database) { ran.complete(Unit) } }
                 assertTrue(ran.isCompleted)
+
+                suspend fun version() = database.query("PRAGMA user_version") { it.long("user_version") }.single()
+                assertEquals(listOf(86_400L, 2L), listOf(lock.patiently(database) { version() }, version()))
                 val connection = DriverManager.getConnection("jdbc:sqlite::memory:")
                 connection.use { it.createStatement().use { statement -> Postgres.run(statement, "SELECT 1") } }
             }

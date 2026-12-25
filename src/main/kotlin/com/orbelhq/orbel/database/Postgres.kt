@@ -20,9 +20,9 @@ public data object Postgres : Dialect {
 
     override val migrationLock: MigrationLock =
         MigrationLock(
-            take = "SELECT pg_advisory_lock(hashtext('orbel.migrations'))",
+            take = "SELECT pg_try_advisory_lock(hashtext('orbel.migrations')) AS taken",
             release = "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",
-            boundWait = "SET lock_timeout = '2s'",
+            boundWait = { "SET lock_timeout = '${it}s'" },
         )
 
     /**

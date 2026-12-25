@@ -11,6 +11,9 @@ import kotlin.time.Duration.Companion.seconds
 /** How long a query waits for a connection before the database counts as busy. */
 internal val patience = 5.seconds
 
+/** How the log calls a database. */
+internal fun nameOf(onlyReads: Boolean): String = if (onlyReads) "replica" else "primary"
+
 /** The connections of a database. None opens before the first query. */
 internal fun poolOf(
     source: Source,
@@ -20,7 +23,7 @@ internal fun poolOf(
     requireDriver(Dialect.of(config.url), source.url)
     val settings =
         HikariConfig().apply {
-            poolName = "orbel"
+            poolName = nameOf(onlyReads)
             jdbcUrl = source.url
             dataSourceProperties = source.properties()
             maximumPoolSize = config.maxConnections
