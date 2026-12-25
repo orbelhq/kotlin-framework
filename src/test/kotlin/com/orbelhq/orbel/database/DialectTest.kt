@@ -121,7 +121,9 @@ class DialectTest {
     fun `writes what each database names its own way`() {
         assertEquals("`a``b`" to "\"a\"\"b\"", Mysql.quote("a`b") to Postgres.quote("a\"b"))
         assertEquals("2026-12-31 20:00:00", Mysql.time(Instant.parse("2026-12-31T20:00:00Z")))
-        assertEquals("ON DUPLICATE KEY UPDATE id = id, `a` = VALUES(`a`)", Mysql.upsert(listOf("a")))
+        assertEquals("ON DUPLICATE KEY UPDATE `a` = VALUES(`a`)", Mysql.upsert(listOf("a")))
+        assertEquals("ON DUPLICATE KEY UPDATE id = id", Mysql.keepsExisting)
+        listOf(Mysql, Postgres).forEach { assertFailsWith<IllegalArgumentException> { it.upsert(emptyList()) } }
         assertEquals("ON DUPLICATE KEY UPDATE `hits` = `counters`.`hits` + 1", Mysql.increment("counters", "hits"))
         assertEquals(" FOR UPDATE", Postgres.rowLock)
         val types = listOf(Sqlite, Postgres, Mysql).map { listOf(it.idType(), it.timeType(), it.longTextType()).joinToString() }

@@ -3,6 +3,7 @@ package com.orbelhq.orbel.database
 import com.orbelhq.orbel.config.DatabaseConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,8 +13,10 @@ import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readText
+import kotlin.io.path.useLines
 import kotlin.io.path.writeText
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A migration of the project, and when it was applied, in UTC. */
 public data class Migration(
@@ -32,6 +35,17 @@ private val writtenName = Regex("""[a-z][a-z\d]*(_[a-z\d]+)*""")
 
 private const val DIGITS = 4
 
+private const val LEFT_ALONE = " It ran outside a transaction: undo what it left before you migrate again."
+
+/** In seconds, as every query of a table waits behind the migration that waits for it. */
+private const val SHORT_WAIT = 2L
+
+/** A day, in seconds. */
+private const val LONG_WAIT = 86_400L
+
+/** How long a process waits before it asks again whether another one still migrates. */
+private val pause = 200.milliseconds
+
 /** The migrations of a project, one `.sql` file each, in `database/migrations`. */
 public class Migrations(
     private val config: DatabaseConfig,
@@ -42,7 +56,9 @@ public class Migrations(
 
     /**
      * Applies the migrations that wait, each in a transaction, and gives their names. Of two processes at once, the
-     * second waits for the first. A migration that cannot have its table at once fails, and leaves the API running.
+     * second waits for the first. A migration that cannot have its table at once fails, and leaves the API running. One whose
+     * first line is `-- orbel:no-transaction` holds one statement, such as the `CREATE INDEX CONCURRENTLY` of PostgreSQL, and
+     * runs outside a transaction. SQLite ignores that line: its transaction is its lock.
      */
     public suspend fun apply(): List<String> =
         Database(config.copy(maxConnections = 1), forScripts = true).use { database ->
@@ -84,18 +100,23 @@ public class Migrations(
     private suspend fun applyFile(
         database: Database,
         name: String,
-    ): Boolean =
+    ): Boolean {
+        val lock = database.dialect.migrationLock.takeIf { isAlone(name) }
+        val work: suspend () -> Boolean = { applyOnce(database, name) }
         try {
-            database.transaction { applyOnce(database, name) }
+            return if (lock == null) database.transaction(work) else lock.patiently(database, work)
         } catch (error: CancellationException) {
             throw error
         } catch (error: SQLException) {
-            throw FailedMigration("$name: ${error.message}${database.dialect.failureNote}", error)
+            throw FailedMigration("$name: ${error.message}${if (lock == null) database.dialect.failureNote else LEFT_ALONE}", error)
         }
+    }
+
+    private fun isAlone(name: String): Boolean = folder.resolve(name).useLines { it.firstOrNull() } == "-- orbel:no-transaction"
 
     /**
-     * Both or neither: the script, and the row that says it was applied. The first write makes SQLite hold the file: a
-     * process that waited for it finds the migration applied, and leaves it.
+     * In a transaction, both or neither: the script, and the row that says it was applied. The first write makes SQLite hold
+     * the file: a process that waited for it finds the migration applied, and leaves it.
      */
     private suspend fun applyOnce(
         database: Database,
@@ -115,11 +136,20 @@ internal suspend fun <R> MigrationLock?.hold(
     work: suspend () -> R,
 ): R {
     if (this == null) return work()
-    database.query(take) {}
+    while (!database.query(take) { it.boolean("taken") }.single()) delay(pause)
     try {
-        database.execute(boundWait)
+        database.execute(boundWait(SHORT_WAIT))
         return work()
     } finally {
         withContext(NonCancellable) { database.query(release) {} }
     }
+}
+
+/** Runs a work that holds back no query, and may wait for those that began before it. Nothing follows one that fails. */
+internal suspend fun <R> MigrationLock.patiently(
+    database: Database,
+    work: suspend () -> R,
+): R {
+    database.execute(boundWait(LONG_WAIT))
+    return work().also { database.execute(boundWait(SHORT_WAIT)) }
 }

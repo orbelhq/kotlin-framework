@@ -2,6 +2,7 @@ package com.orbelhq.orbel.data
 
 import com.orbelhq.orbel.config.Config
 import com.orbelhq.orbel.database.Database
+import com.orbelhq.orbel.database.Sqlite
 import com.orbelhq.orbel.domain.MissingRow
 import com.orbelhq.orbel.domain.Refusal
 import com.orbelhq.orbel.domain.TakenValue
@@ -197,6 +198,35 @@ class TableTest {
             assertFailsWith<WriteConflict> { unnamed.create(dune) }
             assertFailsWith<WriteConflict> { app.database.transaction { unnamed.create(dune) } }
             app.database.close()
+        }
+
+    @TestFactory
+    fun `gives back the row as it is stored after a change that another request made meanwhile`() =
+        onEach { database ->
+            // Another request cannot write in SQLite during a transaction.
+            if (database.dialect == Sqlite) return@onEach
+            val id = booksOf(database).create(Book("A")).id
+            val app = appOf(database)
+            val books = app.table<Book, BookId>("books")
+            app.database.transaction {
+                books.find(id)
+                database.execute("UPDATE books SET title = 'B' WHERE id = ?", id.value)
+                assertEquals("B", books.update(id) { it }.title)
+            }
+            app.build().close()
+        }
+
+    @TestFactory
+    fun `reads its rows while a migration adds a column`() =
+        onEach { database ->
+            val id = booksOf(database).create(Book("A")).id
+            val app = appOf(database)
+            val books = app.table<Book, BookId>("books")
+            // Enough reads for a server to keep the plan of the query.
+            repeat(10) { books.update(id) { it } }
+            database.execute("ALTER TABLE books ADD COLUMN pages INTEGER")
+            assertEquals("A", books.update(id) { it }.title)
+            app.build().close()
         }
 }
 

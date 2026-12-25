@@ -214,7 +214,16 @@ when (val changed = table.change<OrderClosed>(id) { if (it.isPaid) Changed.Refus
 ```
 
 A migration is SQL: `./orbel make migration add_age_to_users`, then `./orbel migrate`. The API never applies one when it
-starts. What a table does not say is SQL too, with its values apart, and `transaction` holds several writes together:
+starts. Each one runs in a transaction. With `-- orbel:no-transaction` in place of its first line, it runs outside one, for a single
+statement:
+an index on a large table of PostgreSQL, that holds back no write. When it fails, drop what it left before you migrate again:
+
+```sql
+-- orbel:no-transaction
+CREATE INDEX CONCURRENTLY orders_by_day ON orders (day);
+```
+
+What a table does not say is SQL too, with its values apart, and `transaction` holds several writes together:
 
 ```kotlin
 app.database.query("SELECT name FROM users WHERE id > ?", 10) { it.text("name") }
@@ -231,7 +240,8 @@ A replica is late by a moment: read there what may be a little old, such as a re
 the database itself, and inside a transaction it reads in the transaction. It refuses to write; a write that `query` hides, such
 as `INSERT ... RETURNING`, is refused by the server of a replica, and by nobody without one or inside a transaction. While the
 replica is down, the routes that read it answer `503` and `/ready` stays `200`. It has as many connections as
-`DATABASE_MAX_CONNECTIONS`. Never reach both through the same database of PgBouncer in transaction mode: it would share the
+`DATABASE_MAX_CONNECTIONS`. Give it the address of a server that cannot write, or an account that has `SELECT` alone: only the
+server stops what a query of the project should not do. Never reach both through the same database of PgBouncer in transaction mode: it would share the
 connections that only read.
 
 ## Two clients at once

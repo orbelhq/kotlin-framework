@@ -61,6 +61,7 @@ public class Database internal constructor(
     public val dialect: Dialect = main?.dialect ?: Dialect.of(config.url)
 
     private val opened = lazy(::open)
+    private val reach by lazy { Reach(opened.value) }
 
     private val key = object : CoroutineContext.Key<Held> {}
 
@@ -238,7 +239,7 @@ public class Database internal constructor(
                 free.acquire()
                 isTaken = true
             }
-            if (!isTaken) throw SQLTransientConnectionException("Every connection is taken.")
+            if (!isTaken) throw SQLTransientConnectionException("Every connection to the ${nameOf(onlyReads = main != null)} is taken.")
             return work()
         } finally {
             if (isTaken) free.release()
@@ -248,7 +249,7 @@ public class Database internal constructor(
     private suspend fun <R> connected(work: suspend (Held) -> R): R {
         val connection = AtomicReference<Connection>()
         try {
-            always { connection.set(opened.value.connection) }
+            always { connection.set(reach.connection()) }
             return work(Held(key, connection.get(), isTransaction = false))
         } finally {
             always { connection.get()?.close() }

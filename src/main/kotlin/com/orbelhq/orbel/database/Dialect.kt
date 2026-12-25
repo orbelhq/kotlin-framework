@@ -11,10 +11,11 @@ import kotlin.time.Instant
 
 /** The statements that keep the migrations to one process at a time. */
 public class MigrationLock(
+    /** A query that gives `taken`, and never waits: one that waits in PostgreSQL holds back the index of the other process. */
     public val take: String,
     public val release: String,
-    /** Bounds the wait of a migration for a table, once the lock is taken: every query of the table waits behind it. */
-    public val boundWait: String,
+    /** Bounds the wait of a migration for a table, once the lock is taken, to a number of seconds. */
+    public val boundWait: (Long) -> String,
 )
 
 /** How much longer than its query a connection waits, for a server that stopped answering. */
@@ -86,13 +87,19 @@ public sealed interface Dialect {
     public fun time(moment: Instant): String = moment.toString()
 
     /**
-     * The end of an `INSERT` that changes these columns of the row that already has its `id`, or leaves that row alone
-     * when there is none to change.
+     * The end of an `INSERT` that changes these columns, one or more, of the row that already has its `id`. How many rows it
+     * counts differs from a database to another.
      */
     public fun upsert(changed: List<String>): String {
-        val columns = changed.joinToString { "${quote(it)} = excluded.${quote(it)}" }
-        return if (changed.isEmpty()) "ON CONFLICT (id) DO NOTHING" else "ON CONFLICT (id) DO UPDATE SET $columns"
+        require(changed.isNotEmpty()) { NOTHING_TO_CHANGE }
+        return "ON CONFLICT (id) DO UPDATE SET ${changed.joinToString { "${quote(it)} = excluded.${quote(it)}" }}"
     }
+
+    /**
+     * The end of an `INSERT` that leaves alone the row that already has its `id`. MySQL counts one row for it too: read the row
+     * to know which `INSERT` wrote it.
+     */
+    public val keepsExisting: String get() = "ON CONFLICT (id) DO NOTHING"
 
     /** The end of an `INSERT` that adds one to a column of the row that already has its `id`. */
     public fun increment(
@@ -142,6 +149,9 @@ public sealed interface Dialect {
         }
     }
 }
+
+internal const val NOTHING_TO_CHANGE =
+    "upsert changes one column or more. To do something once for each id, create the row, and catch TakenValue."
 
 /** Nothing answers at the address, or the pool waited for too long. */
 internal fun isUnreachable(error: SQLException): Boolean = error is SQLTransientConnectionException || error.sqlState == "08001"

@@ -24,15 +24,12 @@ public data object Mysql : Dialect {
     override val failureNote: String =
         " The CREATE, ALTER and DROP before this statement are applied: undo them before you migrate again."
 
-    /**
-     * The lock is of the whole server: its name holds the one of the database. It waits for a year at most, as MariaDB
-     * refuses the -1 of MySQL, which waits without end.
-     */
+    /** The lock is of the whole server: its name holds the one of the database. */
     override val migrationLock: MigrationLock =
         MigrationLock(
-            take = "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), 31536000)",
+            take = "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), 0) AS taken",
             release = "SELECT RELEASE_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64))",
-            boundWait = "SET SESSION lock_wait_timeout = 2",
+            boundWait = { "SET SESSION lock_wait_timeout = $it" },
         )
 
     /** One statement at a time: a query that a client changed by mistake never runs a second one. */
@@ -58,11 +55,13 @@ public data object Mysql : Dialect {
     /** A `DATETIME` has no zone: it holds UTC. */
     override fun time(moment: Instant): String = moment.toString().replace('T', ' ').removeSuffix("Z")
 
-    /** MySQL has no `DO NOTHING`: the id that stays the same changes nothing. */
     override fun upsert(changed: List<String>): String {
-        val columns = changed.map { "${quote(it)} = VALUES(${quote(it)})" }
-        return "ON DUPLICATE KEY UPDATE ${(listOf("id = id") + columns).joinToString()}"
+        require(changed.isNotEmpty()) { NOTHING_TO_CHANGE }
+        return "ON DUPLICATE KEY UPDATE ${changed.joinToString { "${quote(it)} = VALUES(${quote(it)})" }}"
     }
+
+    /** MySQL has no `DO NOTHING`: the id that stays the same changes nothing. */
+    override val keepsExisting: String = "ON DUPLICATE KEY UPDATE id = id"
 
     override fun increment(
         table: String,

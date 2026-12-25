@@ -1,5 +1,6 @@
 package com.orbelhq.orbel.database
 
+import com.orbelhq.orbel.config.DatabaseConfig
 import com.orbelhq.orbel.testing.emptyFile
 import com.orbelhq.orbel.testing.onEach
 import com.orbelhq.orbel.testing.waiting
@@ -12,6 +13,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.TestFactory
 import java.sql.DriverManager
 import java.sql.SQLException
@@ -20,10 +22,12 @@ import kotlin.io.path.name
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private suspend fun createNotes(database: Database) {
@@ -145,12 +149,12 @@ class DatabaseTest {
 
             suspend fun put(
                 value: Int,
-                changed: List<String>,
-            ) = database.execute("INSERT INTO marks (id, value) VALUES (?, ?) ${database.dialect.upsert(changed)}", "a", value)
-            put(1, emptyList())
-            put(2, emptyList())
+                end: String,
+            ) = database.execute("INSERT INTO marks (id, value) VALUES (?, ?) $end", "a", value)
+            put(1, database.dialect.keepsExisting)
+            put(2, database.dialect.keepsExisting)
             assertEquals(listOf(1L), database.query("SELECT value FROM marks") { it.long("value") })
-            put(3, listOf("value"))
+            put(3, database.dialect.upsert(listOf("value")))
             assertEquals(listOf(3L), database.query("SELECT value FROM marks") { it.long("value") })
         }
 
@@ -182,8 +186,24 @@ class DatabaseTest {
                 taken.await()
                 val error = assertFailsWith<IllegalStateException> { database.ping() }
                 assertEquals(Outage.BUSY, database.outageOf(error))
+                assertContains(error.message.orEmpty(), "Every connection to the primary is taken.")
                 holder.cancelAndJoin()
                 database.ping()
+            }
+        }
+
+    @Test
+    fun `says which server gives no connection and why, then fails at once`() =
+        waiting {
+            val nowhere = "postgres://localhost:1/shop"
+            Database(DatabaseConfig(nowhere, readUrl = nowhere)).use { primary ->
+                val sides = mapOf("primary" to primary, "replica" to primary.replica())
+                val messages = sides.mapValues { (_, side) -> async { assertFails { side.query("SELECT 1") {} }.message.orEmpty() } }
+                messages.forEach { (name, message) ->
+                    assertContains(message.await(), Regex("The $name gives no connection: .*refused"))
+                }
+                withTimeout(1.seconds) { sides.values.forEach { side -> assertFails { side.query("SELECT 1") {} } } }
+                sides.getValue("replica").close()
             }
         }
 }

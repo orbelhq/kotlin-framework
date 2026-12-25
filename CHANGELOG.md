@@ -5,6 +5,23 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A migration whose first line is `-- orbel:no-transaction` runs outside a transaction, for the `CREATE INDEX CONCURRENTLY` of
+  PostgreSQL, which holds back no write.
+- `Dialect.keepsExisting`, the end of an `INSERT` that leaves alone the row that already has its `id`.
+
+### Changed
+
+- While a server gives no connection, a query fails at once instead of waiting 5 seconds, and one at a time asks the server again.
+- The log says which database gives no connection, the primary or the replica, and why.
+- `Dialect.upsert` refuses an empty list.
+
+### Fixed
+
+- A migration that adds or removes a column no longer fails the requests that read the table in PostgreSQL.
+- On MySQL, a change inside a transaction gives back the row as it is stored, even when another request has just changed it.
+
 ## [0.1.0-alpha.6] - 2026-12-25
 
 ### Added
