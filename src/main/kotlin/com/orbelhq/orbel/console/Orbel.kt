@@ -40,7 +40,7 @@ internal class Terminal(
 private val list = Command("list", "List the commands") { listed() }
 
 internal val commands: List<Command> =
-    (listOf(list, serve) + inspectCommands + storeCommands + makeCommands).sortedBy { it.name }
+    (listOf(list, serve, renamePackage) + inspectCommands + storeCommands + makeCommands).sortedBy { it.name }
 
 private fun listed(): Output {
     val described =

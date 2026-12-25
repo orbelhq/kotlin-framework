@@ -47,10 +47,14 @@ You need a JDK 21, and nothing else: `./orbel` builds the project before it runs
 git clone https://github.com/orbelhq/kotlin my-api
 cd my-api
 cp .env.example .env
+./orbel package com.acme.shop
 ./orbel make resource Product name:string price:number
 ./orbel migrate
 ./orbel serve
 ```
+
+`./orbel package` renames `app`, the package of a new project, in its `group`, its sources and its examples: write yours for
+`com.acme.shop`.
 
 The API answers on http://localhost:8000, and `/openapi.json` describes it. `./orbel list` shows every command, and
 `./orbel check` says when the work is done.

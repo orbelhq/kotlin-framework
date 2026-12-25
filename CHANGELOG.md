@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `./orbel package com.acme.shop` renames the package of a project: the `group` of `build.gradle.kts`, the sources, the tests and
+  the examples. It refuses a name that the project could not carry, and then writes nothing.
+
 ## [0.1.0-alpha.9] - 2026-12-25
 
 ### Fixed
