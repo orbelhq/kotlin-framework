@@ -2,7 +2,7 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
-## Unreleased
+## 0.1.0-alpha.7
 
 - `dialect.upsert(emptyList())` becomes `dialect.keepsExisting`. MySQL counts one row for it whether the row is new or not: to do
   something once for each id, create the row and catch `TakenValue`.
