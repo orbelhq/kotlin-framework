@@ -27,10 +27,6 @@ private val pure = listOf("kotlin", "java.math", "java.time", "java.util")
 /** What reaches out of a process, or runs beside the caller. */
 private val impure = listOf("kotlin.io", "kotlin.concurrent", "kotlin.system", "kotlin.reflect.full", "java.util.concurrent")
 
-/** An application gives any table to who holds it. */
-private val storage =
-    listOf("com.orbelhq.orbel.database", "com.orbelhq.orbel.data.Table", "com.orbelhq.orbel.foundation", "java.sql", "javax.sql")
-
 private fun layerOf(place: List<String>): Layer? = place.firstNotNullOfOrNull { part -> Layer.entries.find { it.folder == part } }
 
 private fun allows(
@@ -50,7 +46,7 @@ private fun allowsOutside(
         Layer.DOMAIN -> isPure(name)
         Layer.APPLICATION -> isPure(name) || isIn(name, listOf("kotlinx.coroutines"))
         Layer.INFRASTRUCTURE -> true
-        Layer.HTTP -> !isIn(name, storage)
+        Layer.HTTP -> !isIn(name, storage + APPLICATION)
     }
 
 private fun isPure(name: String): Boolean = isIn(name, pure) && !isIn(name, impure)
@@ -69,7 +65,7 @@ private fun allowsInside(
     }
 }
 
-private fun isIn(
+internal fun isIn(
     name: String,
     packages: List<String>,
 ): Boolean = packages.any { "$name.".startsWith("$it.") }

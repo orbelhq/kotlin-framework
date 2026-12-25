@@ -129,5 +129,4 @@ What the other languages have and this version has not. Each one is a gap, not a
 - Forms and files (`multipart/form-data`): another type than JSON answers `415`.
 - The commands `make api`, `version new`, `version deprecate`, `ai install`, `mcp`, `up`, `down` and `logs`; the type `date` of
   a field; `handler` and `tool` in `routes --json`.
-- `orbelCheck` holds the layers of a domain, not yet the roles of a flat one, nor the vague names and the 12 statements of a
-  function. The complexity and the nesting of a lambda out of any function are not measured, its lines are.
+- `orbelCheck` holds the layers and the roles of a domain, not yet the vague names and the 12 statements of a function. The complexity and the nesting of a lambda out of any function are not measured, its lines are.

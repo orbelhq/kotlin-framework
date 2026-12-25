@@ -5,6 +5,25 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `orbelCheck` holds the role of each file of a domain, by its name: `UserController.kt`, `UserService.kt`. The files of a package see
+  each other without an import, and the check sees it too.
+  - The routes, the controller, the params, the response, the jobs and the model open no table.
+  - The service, the params, the response, the jobs and the model know nothing of HTTP. Each role knows only those that `README.md` lists.
+  - A file of any other name knows HTTP or the tables, never both, and neither the routes nor the controller use one that opens tables.
+    The check follows the files that lead to them, however many.
+  - What holds the tables is private: `private val table`, never `val app: OrbelApp` in a service. What such a file shows writes its
+    type, `fun find(id: UserId): User`, and gives no table, alone or inside another type.
+  - A class whose name says another role than its file goes in a file of its own.
+  - A domain and a seed use nothing of another domain but its service or its use cases, their params and its model.
+- The module of a domain and `bootstrap/` open no table: they give the application to a service or to an adapter. `bootstrap/` lists the
+  routes or the module of a domain, and a middleware of `bootstrap/middleware/` knows no domain.
+
+### Changed
+
+- `http/` refuses the drivers and the libraries of a database, such as `org.postgresql` or `org.jooq`, as it does `java.sql`.
+
 ## [0.1.0-alpha.10] - 2026-12-25
 
 ### Added

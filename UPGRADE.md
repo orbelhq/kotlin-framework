@@ -2,6 +2,20 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## Unreleased
+
+`./orbel check` refuses more code; the API runs as before. Where it now says no:
+
+- `app.table(...)` or `app.database.query(...)` in the routes, a module or `bootstrap/`: move it to the service, or to an adapter in
+  `infrastructure/`, that receives `app`. `DatabaseSessions(app.database)` stays.
+- `val table = app.table(...)`, or a constructor with `val app: OrbelApp`: add `private`, or drop `val`.
+- `fun find(id: UserId) = table.find(id)` in a service: write what it gives, `: User`, or make it private.
+- A file of another name than its role that the routes or a controller use to read the tables, such as `UserSearch.kt`: call it from the service.
+- A class `UserController` in `UserService.kt`: move it to `UserController.kt`.
+- A service that uses HTTP or a response: give back the model, and let the controller make the response of it.
+- A class of `infrastructure/`, a response or a controller of another domain: call the service of this domain.
+- A middleware of `bootstrap/middleware/` that knows a domain: move it to the folder of the domain, and give it to its routes.
+
 ## 0.1.0-alpha.7
 
 - `dialect.upsert(emptyList())` becomes `dialect.keepsExisting`. MySQL counts one row for it whether the row is new or not: to do
