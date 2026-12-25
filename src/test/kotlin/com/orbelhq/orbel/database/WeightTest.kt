@@ -1,5 +1,6 @@
 package com.orbelhq.orbel.database
 
+import com.mysql.cj.conf.DefaultPropertySet
 import com.orbelhq.orbel.testing.onEach
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -118,7 +119,7 @@ class WeightTest {
     }
 
     @Test
-    fun `opens the sockets that a driver asks for`() {
+    fun `counts what the sockets of the drivers receive`() {
         val here = InetAddress.getLoopbackAddress()
         ServerSocket(0, 9, here).use { server ->
             val port = server.localPort
@@ -129,15 +130,23 @@ class WeightTest {
                     sockets.createSocket(here, port, here, 0),
                     sockets.createSocket(here.hostAddress, port),
                     sockets.createSocket(here.hostAddress, port, here, 0),
+                    MysqlSockets().connect(here.hostAddress, port, DefaultPropertySet(), 0),
                 )
-            assertEquals(
-                listOf(1, 2, 3, 4, -1),
-                opened.mapIndexed { index, socket ->
-                    server.accept().use { it.getOutputStream().write(index + 1) }
-                    socket.getInputStream().read()
-                } + opened.first().getInputStream().read(),
-            )
-            opened.forEach(Socket::close)
+            opened.forEach { assertCounts(server.accept(), it) }
         }
+    }
+
+    /** Twelve bytes, then the end: a query that has room for eight reads the first three, and not the nine others. */
+    private fun assertCounts(
+        sender: Socket,
+        receiver: Socket,
+    ) {
+        sender.use { it.getOutputStream().write(ByteArray(12)) }
+        val received = receiver.getInputStream()
+        val weight = Weight(Share(8))
+        weight.receiving { assertEquals(listOf(0, 2), listOf(received.read(), received.readNBytes(2).size)) }
+        weight.receiving { assertFailsWith<TooMuchToRead> { received.readNBytes(9) } }
+        assertEquals(-1, received.read())
+        receiver.close()
     }
 }
