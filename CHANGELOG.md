@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] - 2026-12-25
+
 ### Fixed
 
 - A migration outside a transaction that cannot have its table fails after 2 seconds, as the others do, instead of holding back the
