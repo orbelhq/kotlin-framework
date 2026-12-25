@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] - 2026-12-25
+
 ### Added
 
 - A migration whose first line is `-- orbel:no-transaction` runs outside a transaction, for the `CREATE INDEX CONCURRENTLY` of
