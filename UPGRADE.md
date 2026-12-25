@@ -2,6 +2,12 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## 0.1.0-alpha.6
+
+- What the requests read of the database at the same time has a limit, an eighth of the memory of Java. In a container, Java takes a
+  quarter of the memory by itself: `JAVA_OPTS=-XX:MaxRAMPercentage=50` gives it half, as the `Dockerfile` of a new project does.
+- A route that reads a large export at once answers `503` beyond this limit: make it a command, or read it in pages.
+
 ## 0.1.0-alpha.4
 
 - An alert on the message `internal error` also watches `outage`, and one on `response cut after WRITE_TIMEOUT`, `no answer in time:

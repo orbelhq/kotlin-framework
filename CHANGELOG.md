@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-12-25
+
 ### Added
 
 - `/ready` adds `"database": "read_only"` when the database takes no write. The log says each change.
