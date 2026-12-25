@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS, a session of the cache files that several processes rotate at once could give a session to each:
+  `PrivateFolder.delete` now has one winner there too. Linux is not known to be affected.
+
 ## [0.1.0-alpha.8] - 2026-12-25
 
 ### Fixed

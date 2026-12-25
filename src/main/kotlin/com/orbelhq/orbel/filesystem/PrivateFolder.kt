@@ -5,6 +5,7 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.UUID
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
@@ -38,8 +39,20 @@ public class PrivateFolder(
         }
     }
 
-    /** Removes a file, and tells whether it was there: of two calls at once, one alone gets `true`. */
-    public fun delete(name: String): Boolean = Files.deleteIfExists(path.resolve(name))
+    /**
+     * Removes a file, and tells whether it was there: of two calls at once, one alone gets `true`. The file is renamed
+     * first: on macOS, several removals of a file at once can all succeed, and a rename has one winner.
+     */
+    public fun delete(name: String): Boolean {
+        val claimed = path.resolve("${UUID.randomUUID()}.tmp")
+        try {
+            Files.move(path.resolve(name), claimed, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: NoSuchFileException) {
+            return false
+        }
+        Files.delete(claimed)
+        return true
+    }
 
     public fun names(): List<String> = if (path.exists()) path.listDirectoryEntries().map { it.name } else emptyList()
 
