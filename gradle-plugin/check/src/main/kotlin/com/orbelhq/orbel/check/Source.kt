@@ -10,6 +10,7 @@ import org.jetbrains.kotlin.psi.KtImportDirective
 import org.jetbrains.kotlin.psi.KtPackageDirective
 import org.jetbrains.kotlin.psi.KtUserType
 import java.nio.file.Path
+import kotlin.io.path.nameWithoutExtension
 
 /** Where the sources of a project are, and the package that all of them share. */
 public data class Project(
@@ -44,6 +45,9 @@ internal class Source(
 ) {
     val path: Path = file.absolutePath()
 
+    /** The name of the file, without its extension: `UserService`. */
+    val name: String = path.nameWithoutExtension
+
     val packageName: String = file.packageFqName.asString()
 
     /** The package after the root, in parts: `orders`, `domain`, `values`. */
@@ -58,6 +62,13 @@ internal class Source(
             name.startsWith("${project.root}.") -> name.removePrefix("${project.root}.").split('.')
             else -> null
         }
+
+    /** The whole name that an import gives to a name of the file. */
+    fun importOf(name: String): String? = importedNames[name]
+
+    private val importedNames by lazy {
+        all<KtImportDirective>().associate { "${it.importedName}" to "${it.importedFqName}" }
+    }
 
     fun lineOf(offset: Int): Int = file.text.substring(0, offset).count { it == '\n' } + 1
 

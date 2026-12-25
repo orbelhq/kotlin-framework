@@ -12,8 +12,9 @@ private val rules = listOf(escapes, assertions, cancellation, layers, lengths, f
 /** Checks the sources of a project, and gives what they break, in the order of the files. */
 public fun check(project: Project): List<Finding> {
     val sources = read(project)
-    val found = sources.flatMap { source -> rules.flatMap { it.check(source) } } + cyclesOf(sources) + loosenedStyle(project)
-    return (found + sources.flatMap(::unread) + javaOf(project)).sortedWith(compareBy({ it.file }, { it.line }))
+    val alone = sources.flatMap { source -> rules.flatMap { it.check(source) } }
+    val together = cyclesOf(sources) + rolesOf(sources) + loosenedStyle(project)
+    return (alone + together + sources.flatMap(::unread) + javaOf(project)).sortedWith(compareBy({ it.file }, { it.line }))
 }
 
 private fun read(project: Project): List<Source> {

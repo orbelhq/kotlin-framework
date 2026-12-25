@@ -188,6 +188,22 @@ app.problems<OrderError> { error ->
 | `http/`           | The routes, the controller, the params, the responses                | Everything but `infrastructure/`, SQL and `OrbelApp` |
 | `OrderModule.kt`  | Binds the ports, and gives the errors a status                       | All of them                             |
 
+In a flat domain, and beside the layers, the name of a file says its role:
+
+| File                | Never uses                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `UserRoutes.kt`     | The tables: it gives `app` to the service                                           |
+| `UserController.kt` | The tables, `OrbelApp`, the routes                                                  |
+| `UserParams.kt`     | The tables, HTTP, any other role                                                    |
+| `UserResponse.kt`   | The tables, HTTP but `Versioned`, the service, the controller, the routes           |
+| `UserService.kt`    | HTTP, the response, the controller, the routes                                      |
+| `User.kt`           | The tables, HTTP, any other role                                                    |
+
+A file of any other name knows HTTP or the tables, never both. What holds the tables is `private`, and
+what a service shows writes its type.
+
+A module and `bootstrap/` give `app` or `app.database` to what opens the tables, and open none. Another domain is reached by its service.
+
 `orbelCheck` reads each name that a file uses, imported or written whole: `java.net.URI` or `com.orbelhq.orbel` in `domain/`, or in
 a folder inside it, does not pass. It also refuses a cycle between two domains.
 
