@@ -260,7 +260,8 @@ class ServerTest {
     fun `warns of a debug that every network sees, and fails on a port that is taken`() =
         serving(api(configOf().copy(debug = true, server = ServerConfig(host = "0.0.0.0", port = 0)))) { port, _ ->
             assertEquals(1, journal.messages(Level.WARN).size)
-            val twice = Server(api(Config(server = ServerConfig(port = port), logger = journal)))
+            // On the same address: macOS shares a port between one address and all of them.
+            val twice = Server(api(Config(server = ServerConfig(host = "0.0.0.0", port = port), logger = journal)))
             assertFailsWith<BindException> { twice.start() }
             twice.stop()
         }
