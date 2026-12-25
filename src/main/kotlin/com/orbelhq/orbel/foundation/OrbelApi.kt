@@ -1,6 +1,9 @@
 package com.orbelhq.orbel.foundation
 
 import com.orbelhq.orbel.config.Config
+import com.orbelhq.orbel.database.Access
+import com.orbelhq.orbel.database.Weight
+import com.orbelhq.orbel.database.shareOfTheRows
 import com.orbelhq.orbel.http.Exchange
 import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.http.Method
@@ -24,12 +27,24 @@ import kotlin.time.TimeSource
 
 /** What an API needs besides its routes, and what it does as it starts and stops. */
 internal class Lifecycle(
+    private val storage: Storage,
+    /** A route whose answers the database keeps. */
+    private val idempotent: String?,
+    private val checks: List<suspend () -> Unit>,
+) {
+    val access: Access? get() = storage.access
+
     /** Throws when something that the API needs does not answer. */
-    val open: suspend () -> Unit,
+    suspend fun open() {
+        storage.open(idempotent)
+        checks.forEach { it() }
+    }
+
     /** Deletes what has expired. */
-    val prune: suspend () -> Unit,
-    val close: suspend () -> Unit,
-)
+    suspend fun prune(): Unit = storage.prune(idempotent)
+
+    suspend fun close(): Unit = storage.close()
+}
 
 /** What answers the requests: the routes, inside the middlewares of the application, and their errors. */
 internal class Pipeline(
@@ -47,7 +62,10 @@ public class OrbelApi internal constructor(
     private val pipeline: Pipeline,
     private val lifecycle: Lifecycle,
 ) {
-    private val readiness = Readiness(config.logger, open = lifecycle.open)
+    private val rows = shareOfTheRows()
+
+    /** A server whose memory is full still answers those who ask for it. */
+    private val readiness = Readiness(config.logger) { withContext(Weight.unbounded()) { lifecycle.open() } }
 
     /** What the framework answers itself, before the middlewares: a load balancer is never throttled. */
     private val entryPoints: Map<String, suspend (Exchange) -> Response> =
@@ -68,9 +86,25 @@ public class OrbelApi internal constructor(
         request: Request,
         peer: String = "127.0.0.1",
     ): Response {
+        val weight = weigh()
+        return try {
+            answer(request, peer, weight)
+        } finally {
+            weight.free()
+        }
+    }
+
+    /** What a request holds of the memory, which its caller frees. */
+    internal fun weigh(): Weight = Weight(rows)
+
+    internal suspend fun answer(
+        request: Request,
+        peer: String,
+        weight: Weight,
+    ): Response {
         val address = config.server.trustedProxies.clientAddress(peer, request.headers["X-Forwarded-For"])
         val exchange = Exchange(request, address)
-        return withContext(exchange.logContext) { logged(exchange) }
+        return withContext(exchange.logContext + weight) { logged(exchange) }
     }
 
     private suspend fun logged(exchange: Exchange): Response {
@@ -106,10 +140,13 @@ public class OrbelApi internal constructor(
         }
     }
 
-    /** A load balancer sends requests to an instance only while what it needs answers. */
+    /**
+     * A load balancer sends requests to an instance only while what it needs answers. A database that only reads still
+     * serves the reads: the body says it, and the writes get `503`.
+     */
     private suspend fun ready(exchange: Exchange): Response =
         if (readiness.isReady()) {
-            healthy()
+            healthy(lifecycle.access)
         } else {
             pipeline.failures.answer(exchange, HttpProblem(503, "What the API needs does not answer."))
         }
@@ -144,7 +181,10 @@ private val margin = 2.seconds
 
 private const val TOO_LATE = "The API took too long to answer. Read what is stored before you send a change again."
 
-private fun healthy(): Response = uncached("""{"data":{"status":"ok"}}""")
+private fun healthy(access: Access? = null): Response {
+    val database = if (access == Access.READ_ONLY) ""","database":"${access.text}"""" else ""
+    return uncached("""{"data":{"status":"ok"$database}}""")
+}
 
 private fun uncached(json: String): Response = jsonResponse(200, json).with("Cache-Control" to "no-store")
 

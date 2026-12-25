@@ -14,10 +14,8 @@ import io.netty.handler.codec.http.HttpUtil
 import io.netty.util.ReferenceCountUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.net.InetSocketAddress
-import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
 /** Tells a connection that the server stops: it closes at once, or after its answer. */
@@ -32,23 +30,6 @@ internal class Service(
     val timeouts = api.config.server.timeouts
     val logger = api.config.logger
     val room = Room(api.config.server, logger)
-}
-
-/** Whom an answer goes to, and what follows it. */
-private class Visit(
-    val head: HttpRequest,
-    val body: Incoming?,
-) {
-    /** What the log says of the request: a query may hold a secret. */
-    val path: String = head.uri().substringBefore('?')
-
-    var job: Job? = null
-
-    /** What cuts the answer that comes too late. */
-    var alarm: Future<*>? = null
-
-    /** Whether another request may follow: the rest of a body that nothing read would be in its way. */
-    fun isKept(): Boolean = HttpUtil.isKeepAlive(head) && body?.isWhole ?: !announcesBody(head)
 }
 
 /**
@@ -126,9 +107,9 @@ internal class Connection(
         clocks.stop()
         val problem = malformed(head as HttpObject)
         if (problem != null) return refuse(context, problem)
-        val hasBody = announcesBody(head) && head.method().name() !in setOf("GET", "HEAD")
+        val hasBody = announcesBody(head) && !isRead(head)
         val body = if (hasBody) incoming(context, head) else null
-        val current = Visit(head, body)
+        val current = Visit(head, body, service.api.weigh())
         visit = current
         current.job = service.scope.launch { answer(context, current) }
         cutLater(context, current)
@@ -190,7 +171,7 @@ internal class Connection(
                 return problemResponse(problem)
             }
         val peer = context.channel().remoteAddress() as? InetSocketAddress
-        return service.api.answer(request, peer?.address?.hostAddress.orEmpty())
+        return service.api.answer(request, peer?.address?.hostAddress.orEmpty(), current.weight)
     }
 
     /** The answer that comes later than `WRITE_TIMEOUT` is cut, never ended as if it were whole. */
@@ -211,12 +192,24 @@ internal class Connection(
         current: Visit,
         response: Response,
     ) {
+        // The client left while the answer was on its way here.
+        if (visit !== current) return
         val isKept = current.isKept() && !isDraining
         clocks.stop()
-        context.writeAndFlush(messageOf(response, isKept)).addListener { sent ->
+        context.writeAndFlush(messageOf(fitting(current, response), isKept)).addListener { sent ->
             leave()
             if (isKept && sent.isSuccess) next(context) else context.close()
         }
+    }
+
+    /** The answer, unless the memory has no room for it until the client has read it. */
+    private fun fitting(
+        current: Visit,
+        response: Response,
+    ): Response {
+        if (current.weight.holds(response.body.size.toLong())) return response
+        service.logger.warn("response refused: no memory left", "path" to current.path)
+        return problemResponse(full(isRead(current.head)))
     }
 
     private fun next(context: ChannelHandlerContext) {
@@ -270,9 +263,12 @@ internal class Connection(
     }
 
     private fun leave() {
-        visit?.alarm?.cancel(false)
-        visit?.body?.free()
+        val current = visit ?: return
         visit = null
+        current.alarm?.cancel(false)
+        current.body?.free()
+        // The query of a client that left still reads, until it stops.
+        current.job?.invokeOnCompletion { current.weight.free() }
     }
 
     /** The network broke, or the client did not speak HTTP: nobody is there to read an answer. */

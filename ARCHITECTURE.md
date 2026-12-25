@@ -50,6 +50,8 @@ database, and its connection goes back to the pool.
 - `app.replica` reads through a second `Database`, whose connections only read. It gives its queries back to the first one inside a
   transaction, or without a `DATABASE_READ_URL`.
 - `Room` keeps the connections and the bodies within a part of the memory: a process that has none left never answers again.
+- `Weight` keeps there what the requests read of the database, until their answers are sent. A driver keeps every
+  row before it gives the first one, so a query is counted in its socket as it arrives. A commit, a stop and `/ready` never are.
 - `CancellationException` always goes on. `orbelCheck` refuses a broad `catch` or a `runCatching` that would keep it.
 - `Server.stop()` closes the door, answers the requests in flight for `SHUTDOWN_TIMEOUT`, then closes the database.
 

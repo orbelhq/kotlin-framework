@@ -5,6 +5,22 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `/ready` adds `"database": "read_only"` when the database takes no write. The log says each change.
+
+### Changed
+
+- What the requests in flight read of the database, and their answers, share an eighth of the memory. Beyond, a request gets `503`.
+  A `socketFactory` of the project in `DATABASE_URL` stays, and its rows are then counted once they are all there.
+- A write that a server which only reads refuses gets `503` with `Retry-After`, instead of `500`.
+
+### Fixed
+
+- After a switchover, the pool closes its connections to the former primary, once a write is refused or `/ready` sees it, and the
+  next ones follow `DATABASE_URL`.
+- A `DATABASE_URL` that names no server is refused with what to write.
+
 ## [0.1.0-alpha.5] - 2026-12-24
 
 ### Added

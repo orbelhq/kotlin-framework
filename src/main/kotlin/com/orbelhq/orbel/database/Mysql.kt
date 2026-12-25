@@ -41,8 +41,10 @@ public data object Mysql : Dialect {
         scripts: Boolean,
     ): Source {
         val times = mapOf("connectionTimeZone" to "UTC", "forceConnectionTimeZoneToSession" to "true")
+        // Connector/J prefers these settings to the ones of the address, which may name the sockets of a cloud.
+        val sockets = if (config.url.contains("socketFactory=", ignoreCase = true)) emptyMap() else mapOf("socketFactory" to MYSQL_SOCKETS)
         val silence = if (scripts) emptyMap() else mapOf("socketTimeout" to "${config.silence.inWholeMilliseconds}")
-        return serverSource(config.url, "mysql", times + silence + ("allowMultiQueries" to "$scripts"))
+        return serverSource(config.url, "mysql", times + silence + sockets + ("allowMultiQueries" to "$scripts"))
     }
 
     override fun quote(name: String): String = "`${name.replace("`", "``")}`"
@@ -70,6 +72,12 @@ public data object Mysql : Dialect {
     override fun isConflict(error: SQLException): Boolean = error.errorCode in conflicts
 
     override fun isBusy(error: SQLException): Boolean = error.errorCode in busy || error is SQLTimeoutException || isUnreachable(error)
+
+    /** The error 1290 names the option of the server that refuses: `--read-only`, or one that has nothing to do with it. */
+    override fun isReadOnly(error: SQLException): Boolean =
+        error.errorCode == 1836 || (error.errorCode == 1290 && "read-only" in error.message.orEmpty())
+
+    override val readOnlyCheck: String = "SELECT @@global.read_only | @@global.innodb_read_only AS only_reads"
 
     override fun isLost(error: SQLException): Boolean = error.errorCode in lost || isBroken(error)
 }

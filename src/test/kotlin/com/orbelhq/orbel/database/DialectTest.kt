@@ -35,6 +35,24 @@ class DialectTest {
     }
 
     @Test
+    fun `refuses an address that a password breaks, without showing it`() {
+        listOf("S3CR%zz", "S3 CR", "S3^CR", "S3CR#x", "S3CR/x", "53/S3", "53?S3", "53#S3").forEach { password ->
+            val url = "postgres://shop:$password@localhost/shop"
+            val error = assertFailsWith<IllegalArgumentException> { Postgres.source(DatabaseConfig(url), scripts = false) }
+            assertFalse("S3" in generateSequence<Throwable>(error) { it.cause }.joinToString())
+        }
+    }
+
+    @Test
+    fun `leaves the sockets that an address names`() {
+        fun socketsOf(url: String) = Mysql.source(DatabaseConfig(url), scripts = false).settings["socketFactory"]
+        assertEquals(MysqlSockets::class.java.name, socketsOf("mysql://localhost/shop"))
+        assertNull(socketsOf("mysql://localhost/shop?SocketFactory=cloud.Sockets"))
+        val open = Postgres.source(DatabaseConfig("postgres://localhost/shop?user=me@there"), scripts = false)
+        assertEquals("jdbc:postgresql://localhost/shop?user=me@there", open.url)
+    }
+
+    @Test
     fun `gives up a server that stopped answering, and lets a migration take its time`() {
         fun silence(
             dialect: Dialect,
@@ -53,6 +71,19 @@ class DialectTest {
                 }
             assertEquals(listOf(3, 0), bounds)
         }
+    }
+
+    @Test
+    fun `knows the refusal of a server that only reads`() {
+        val refusals =
+            listOf(
+                Postgres to error("25006"),
+                Mysql to SQLException("runs with --super-read-only", "HY000", 1290),
+                Mysql to error("HY000", 1836),
+            )
+        assertEquals(List(3) { true }, refusals.map { (dialect, error) -> dialect.isReadOnly(error) })
+        assertFalse(Mysql.isReadOnly(SQLException("runs with --secure-file-priv", "HY000", 1290)))
+        assertFalse(Sqlite.isReadOnly(error("25006")))
     }
 
     private fun error(

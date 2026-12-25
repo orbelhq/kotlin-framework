@@ -5,7 +5,9 @@ import com.orbelhq.orbel.config.ServerConfig
 import com.orbelhq.orbel.config.TrustedProxies
 import com.orbelhq.orbel.config.affordableConnections
 import com.orbelhq.orbel.http.HttpProblem
+import com.orbelhq.orbel.http.Response
 import com.orbelhq.orbel.log.Level
+import com.orbelhq.orbel.routing.Call
 import com.orbelhq.orbel.testing.Journal
 import com.orbelhq.orbel.testing.Wire
 import com.orbelhq.orbel.testing.apiOf
@@ -18,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -81,5 +84,26 @@ class RoomTest {
             Wire(port).use { refused -> assertTrue(refused.isClosed()) }
             held.forEach(Wire::close)
             withTimeout(5.seconds) { while (!isServed(port)) delay(5.milliseconds) }
+        }
+
+    /** Larger than all the answers in flight may be. */
+    private fun huge() = Response(200, body = ByteArray((Runtime.getRuntime().maxMemory() / 8).toInt() + 1))
+
+    private val huge =
+        apiOf(Config(server = config.copy(port = 0), logger = journal)) {
+            get("/huge") { handle { _: Call -> huge() } }
+            post("/huge") { handle { _: Call -> huge() } }
+        }
+
+    @Test
+    fun `refuses the answer that the memory has no room for, and serves the next one`() =
+        serving(huge) { port, _ ->
+            Wire(port).use { wire ->
+                assertContains(wire.send("GET /v1/huge HTTP/1.1\nHost: localhost\n\n").read().first, "Retry-After: 1")
+                val written = wire.send("POST /v1/huge HTTP/1.1\nHost: localhost\nContent-Length: 0\n\n").read()
+                assertContains(written.second, "Read what is stored before you send a change again.")
+                assertEquals("/v1/huge", journal.pathOf("response refused: no memory left"))
+                assertEquals(200, wire.health())
+            }
         }
 }

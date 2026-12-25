@@ -1,6 +1,7 @@
 package com.orbelhq.orbel.foundation
 
 import com.orbelhq.orbel.config.Config
+import com.orbelhq.orbel.database.isFull
 import com.orbelhq.orbel.domain.MissingRow
 import com.orbelhq.orbel.domain.Refusal
 import com.orbelhq.orbel.domain.TakenValue
@@ -57,7 +58,7 @@ internal class Failures(
         error: Throwable,
     ): HttpProblem {
         val request = exchange.request
-        val outage = storage.outageOf(error)
+        val outage = if (isFull(error)) full(request.isRead) else storage.outageOf(error)
         // An outage fails every request the same way: its causes are enough, without a stack for each one.
         val (message, cause) = if (outage == null) "internal error" to error else "outage" to causesOf(error)
         config.logger.error(message, "error" to cause, "method" to request.method, "path" to request.path)
