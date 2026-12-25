@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.net.BindException
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
@@ -52,7 +53,8 @@ class ServeTest {
     @Test
     fun `leaves nothing behind when it cannot start`() =
         waiting {
-            ServerSocket(0).use { taken ->
+            // On the address of the API: macOS shares a port between one address and all of them.
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { taken ->
                 assertFailsWith<BindException> { serve(apiOf(taken.localPort)) {} }
             }
             assertEquals(listOf("shutting down"), journal.messages(Level.INFO))
