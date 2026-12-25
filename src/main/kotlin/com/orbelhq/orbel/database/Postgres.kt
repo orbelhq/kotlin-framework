@@ -12,6 +12,21 @@ private val busy = setOf("40001", "40P01", "55P03", "57014", "53300", "57P03")
 /** The server stops. */
 private val lost = setOf("57P01", "57P02")
 
+/** Spaces and comments, except a comment that holds another one. */
+private const val BLANK = """(?:\s++|--.*+|/\*(?:(?!/\*)[\s\S])*?\*/)*+"""
+
+/**
+ * A single statement on an index that lets the queries of its table pass while it waits. Any other form, even one that
+ * PostgreSQL would run the same way, has the short wait.
+ */
+private val passing =
+    listOf(
+        """create\s+(?:unique\s+)?index\s+concurrently\s""",
+        """drop\s+index\s+concurrently\s""",
+        """reindex\s+(?:index|table|schema|database)\s+concurrently\s""",
+        """reindex\s*\((?:\s*verbose\s*,)?\s*concurrently\s*(?:,\s*verbose\s*)?\)""",
+    ).joinToString("|", "$BLANK(?:", ")[^;]*(?:;$BLANK)?").toRegex(RegexOption.IGNORE_CASE)
+
 /** PostgreSQL: `postgres://user:password@localhost:5432/shop`. */
 public data object Postgres : Dialect {
     override val name: String = "postgres"
@@ -24,6 +39,8 @@ public data object Postgres : Dialect {
             release = "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",
             boundWait = { "SET lock_timeout = '${it}s'" },
         )
+
+    override fun letsPass(migration: String): Boolean = passing.matches(migration)
 
     /**
      * A text goes to any column that reads one, such as a `UUID`, a `TIMESTAMPTZ` or a `JSONB`. The errors leave out the

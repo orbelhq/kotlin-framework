@@ -13,7 +13,6 @@ import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readText
-import kotlin.io.path.useLines
 import kotlin.io.path.writeText
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -57,8 +56,8 @@ public class Migrations(
     /**
      * Applies the migrations that wait, each in a transaction, and gives their names. Of two processes at once, the
      * second waits for the first. A migration that cannot have its table at once fails, and leaves the API running. One whose
-     * first line is `-- orbel:no-transaction` holds one statement, such as the `CREATE INDEX CONCURRENTLY` of PostgreSQL, and
-     * runs outside a transaction. SQLite ignores that line: its transaction is its lock.
+     * first line is `-- orbel:no-transaction` holds one statement, and runs outside a transaction: an index `CONCURRENTLY` of
+     * PostgreSQL then has a day to wait for the transactions that began before it. SQLite ignores that line: its transaction is its lock.
      */
     public suspend fun apply(): List<String> =
         Database(config.copy(maxConnections = 1), forScripts = true).use { database ->
@@ -101,18 +100,17 @@ public class Migrations(
         database: Database,
         name: String,
     ): Boolean {
-        val lock = database.dialect.migrationLock.takeIf { isAlone(name) }
-        val work: suspend () -> Boolean = { applyOnce(database, name) }
+        val script = folder.resolve(name).readText()
+        val lock = database.dialect.migrationLock.takeIf { script.lineSequence().first() == "-- orbel:no-transaction" }
+        val work: suspend () -> Boolean = { applyOnce(database, name, script) }
         try {
-            return if (lock == null) database.transaction(work) else lock.patiently(database, work)
+            return if (lock == null) database.transaction(work) else lock.within(database.dialect.waitOf(script), database, work)
         } catch (error: CancellationException) {
             throw error
         } catch (error: SQLException) {
             throw FailedMigration("$name: ${error.message}${if (lock == null) database.dialect.failureNote else LEFT_ALONE}", error)
         }
     }
-
-    private fun isAlone(name: String): Boolean = folder.resolve(name).useLines { it.firstOrNull() } == "-- orbel:no-transaction"
 
     /**
      * In a transaction, both or neither: the script, and the row that says it was applied. The first write makes SQLite hold
@@ -121,10 +119,11 @@ public class Migrations(
     private suspend fun applyOnce(
         database: Database,
         name: String,
+        script: String,
     ): Boolean {
         val isApplied = database.execute("UPDATE migrations SET name = name WHERE name = ?", name) > 0
         if (isApplied) return false
-        database.script(folder.resolve(name).readText())
+        database.script(script)
         database.execute("INSERT INTO migrations (name, applied_at) VALUES (?, ?)", name, Clock.System.now().toString())
         return true
     }
@@ -145,11 +144,15 @@ internal suspend fun <R> MigrationLock?.hold(
     }
 }
 
-/** Runs a work that holds back no query, and may wait for those that began before it. Nothing follows one that fails. */
-internal suspend fun <R> MigrationLock.patiently(
+/** How long a migration outside a transaction waits for its table, in seconds. */
+internal fun Dialect.waitOf(migration: String): Long = if (letsPass(migration)) LONG_WAIT else SHORT_WAIT
+
+/** Runs a work whose waits have a bound of their own, in seconds. Nothing follows one that fails. */
+internal suspend fun <R> MigrationLock.within(
+    wait: Long,
     database: Database,
     work: suspend () -> R,
 ): R {
-    database.execute(boundWait(LONG_WAIT))
+    database.execute(boundWait(wait))
     return work().also { database.execute(boundWait(SHORT_WAIT)) }
 }
