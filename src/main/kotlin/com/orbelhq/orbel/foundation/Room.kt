@@ -1,6 +1,7 @@
 package com.orbelhq.orbel.foundation
 
 import com.orbelhq.orbel.config.ServerConfig
+import com.orbelhq.orbel.database.Share
 import com.orbelhq.orbel.log.Logger
 import com.orbelhq.orbel.throttle.networkOf
 import java.util.concurrent.ConcurrentHashMap
@@ -25,9 +26,8 @@ internal class Room(
     memory: Long = Runtime.getRuntime().maxMemory(),
 ) {
     private val mostOfAClient = maxOf(1, config.maxConnections / PART_OF_A_CLIENT)
-    private val mostBytes = memory / PART_OF_THE_BODIES
+    private val bodies = Share(memory / PART_OF_THE_BODIES)
     private val connections = AtomicLong()
-    private val bytes = AtomicLong()
     private val refusals = AtomicLong()
     private val byClient = ConcurrentHashMap<String, Int>()
 
@@ -57,13 +57,7 @@ internal class Room(
     }
 
     /** Takes the memory of a part of a body, unless there is none. */
-    fun take(size: Int): Boolean {
-        val isIn = bytes.addAndGet(size.toLong()) <= mostBytes
-        if (!isIn) give(size.toLong())
-        return isIn
-    }
+    fun take(size: Int): Boolean = bodies.take(size.toLong())
 
-    fun give(size: Long) {
-        bytes.addAndGet(-size)
-    }
+    fun give(size: Long): Unit = bodies.give(size)
 }

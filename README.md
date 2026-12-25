@@ -332,8 +332,14 @@ Each test has an API of its own, on an empty database with the migrations of the
   bounds the connections of each address: a flood from many of them takes the places of the others.
 - The bodies being read share an eighth of the memory, and none of them can be larger: give more memory to an API whose
   `maxBody` is large, and let the proxy hold a body until it is whole.
+- What the requests in flight read of the database, and their answers, share another eighth. Beyond, a request gets `503`: read
+  less at once, with a smaller `per_page`, or give more memory. All the rows that one request reads count until its answer is
+  sent: a large export belongs to a command, which has no such limit.
 - `GET /health` says that the process runs, `GET /ready` that its database answers, with what `app.checks { }` adds. It asks them
   once a second at most.
+- During a switchover, the database may only read: the writes get `503` with `Retry-After`, the reads go on, and `/ready` stays
+  `200` with `"database": "read_only"`. The connections close, and the next ones follow `DATABASE_URL`
+  to the new primary.
 - A request that lasts gets `503` a little before `WRITE_TIMEOUT`, two seconds by default, and its handler is cancelled.
 - The database answers a deep page as slowly as it counts the rows before it: a long list needs a filter that has an index.
 - On `SIGTERM`, the server stops listening, answers the requests in flight for `SHUTDOWN_TIMEOUT` seconds, and ends. What runs it

@@ -195,16 +195,6 @@ public class OrbelApp(
         if (wrong.isNotEmpty()) throw WrongApp(wrong)
         val around = Around(middlewares.toList(), failures::recover)
         val router = builder.build()
-        return OrbelApi(config, Pipeline(router, around, failures), lifecycle(router.idempotentRoute))
+        return OrbelApi(config, Pipeline(router, around, failures), Lifecycle(storage, router.idempotentRoute, checks))
     }
-
-    private fun lifecycle(idempotent: String?) =
-        Lifecycle(
-            open = {
-                storage.open(idempotent)
-                checks.forEach { it() }
-            },
-            prune = { storage.prune(idempotent) },
-            close = storage::close,
-        )
 }

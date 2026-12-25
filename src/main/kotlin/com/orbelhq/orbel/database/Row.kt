@@ -31,9 +31,21 @@ public class Row internal constructor(
 /** `1`, and the `t` of PostgreSQL. */
 public fun booleanOf(text: String): Boolean = text == "1" || text == "t" || text == "true"
 
-internal fun rowsOf(results: ResultSet): List<Row> {
+/** What a value takes in memory besides its text, about. A row takes as much as two more. */
+private const val SIZE_OF_A_VALUE = 80L
+
+/** The rows, counted in the weight of the request that reads them. */
+internal fun rowsOf(
+    results: ResultSet,
+    weight: Weight,
+): List<Row> {
+    fun textOf(index: Int): String? = results.getString(index)?.also { weight.take(it.length.toLong()) }
+
     val columns = (1..results.metaData.columnCount).map(results.metaData::getColumnLabel)
     return buildList {
-        while (results.next()) add(Row(columns.withIndex().associate { (index, name) -> name to results.getString(index + 1) }))
+        while (results.next()) {
+            weight.take(SIZE_OF_A_VALUE * (columns.size + 2))
+            add(Row(columns.withIndex().associate { (index, name) -> name to textOf(index + 1) }))
+        }
     }
 }

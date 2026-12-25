@@ -24,6 +24,8 @@ dependencies {
     implementation(libs.netty.http)
     implementation(libs.hikari)
     implementation(libs.sqlite)
+    // The project adds the driver. Its sockets have a type of their own.
+    compileOnly(libs.mysql)
 
     testImplementation(libs.datetime)
     testImplementation(libs.kotlin.test)

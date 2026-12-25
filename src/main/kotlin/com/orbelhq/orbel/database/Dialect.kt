@@ -31,6 +31,14 @@ public class Source(
     internal fun properties(): Properties = Properties().also { it.putAll(settings) }
 }
 
+/** Whether the server of a database takes writes, as the log and `/ready` say it. */
+internal enum class Access(
+    val text: String,
+) {
+    READ_WRITE("read_write"),
+    READ_ONLY("read_only"),
+}
+
 /** What differs from a database to another. Nothing else in Orbel asks which one it talks to. */
 public sealed interface Dialect {
     /** The name that `orbel about` shows. */
@@ -113,6 +121,12 @@ public sealed interface Dialect {
     /** Whether the database could not take the query, which changed nothing. */
     public fun isBusy(error: SQLException): Boolean
 
+    /** Whether the server refused a write as it only reads, which is what a former primary does. */
+    public fun isReadOnly(error: SQLException): Boolean = false
+
+    /** A query that gives `1` as `only_reads` when the server refuses every write. */
+    public val readOnlyCheck: String get() = "SELECT 0 AS only_reads"
+
     /** Whether the connection broke before the answer: a write may be made or not. */
     public fun isLost(error: SQLException): Boolean
 
@@ -141,7 +155,7 @@ internal fun serverSource(
     scheme: String,
     settings: Map<String, String>,
 ): Source {
-    val uri = java.net.URI(url)
+    val uri = addressOf(url)
     // The first colon ends the user: the password may hold others.
     val account = uri.rawUserInfo.orEmpty()
     val query = uri.rawQuery?.let { "?$it" }.orEmpty()
@@ -152,6 +166,23 @@ internal fun serverSource(
             .filterValues(String::isNotEmpty)
     return Source("jdbc:$scheme://${uri.host}$port${uri.rawPath}$query", settings + login)
 }
+
+/** The error of the library quotes the address, with its password. */
+private fun addressOf(url: String): java.net.URI =
+    try {
+        java.net.URI(url).also { require(it.host != null && !isCut(it)) { NO_ADDRESS } }
+    } catch (_: java.net.URISyntaxException) {
+        throw IllegalArgumentException(NO_ADDRESS)
+    }
+
+/** Whether a `/`, `?` or `#` of the password ended the server too early: `postgres://me:12/3@localhost/shop`. */
+private fun isCut(address: java.net.URI): Boolean {
+    val query = address.rawQuery.orEmpty().substringBefore('=')
+    return address.rawUserInfo == null && '@' in "${address.rawPath}$query${address.rawFragment}"
+}
+
+private const val NO_ADDRESS =
+    "DATABASE_URL names no server. Write each special character of its password as its code, such as %23 for # and %25 for %."
 
 /** What is wrong in the address of a replica, if anything. It may hold a password, that the text leaves out. */
 internal fun replicaMistake(
@@ -176,8 +207,8 @@ internal fun replicaMistake(
 
 private fun hostOf(url: String): String? =
     try {
-        java.net.URI(url).host
-    } catch (_: java.net.URISyntaxException) {
+        addressOf(url).host
+    } catch (_: IllegalArgumentException) {
         null
     }
 

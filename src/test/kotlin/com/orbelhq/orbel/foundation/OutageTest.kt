@@ -4,6 +4,8 @@ import com.orbelhq.orbel.config.Config
 import com.orbelhq.orbel.config.DatabaseConfig
 import com.orbelhq.orbel.config.ServerConfig
 import com.orbelhq.orbel.config.Timeouts
+import com.orbelhq.orbel.database.Database
+import com.orbelhq.orbel.database.Postgres
 import com.orbelhq.orbel.http.Response
 import com.orbelhq.orbel.log.Level
 import com.orbelhq.orbel.routing.Call
@@ -20,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -100,6 +103,60 @@ class OutageTest {
                 listOf<Any?>("java.sql.SQLException: no", "java.lang.IllegalStateException: read: java.sql.SQLException: no"),
                 lines,
             )
+        }
+
+    /** Has the sessions to come of a database of PostgreSQL only read, as those of a former primary do, or write again. */
+    private suspend fun Database.letWrite(writes: Boolean) =
+        transaction {
+            execute("SET TRANSACTION READ WRITE")
+            val name = dialect.quote(query("SELECT current_database() AS name") { it.text("name") }.single())
+            execute("ALTER DATABASE $name SET default_transaction_read_only = ${if (writes) "off" else "on"}")
+        }
+
+    /** Runs a test on an API whose open connections only read, in a database that writes again after `letWrite`. */
+    private fun onceReadOnly(test: suspend (TestClient, letWrite: suspend () -> Unit) -> Unit) =
+        onEach { database ->
+            // The others say it for their whole server.
+            if (database.dialect != Postgres) return@onEach
+            database.execute("CREATE TABLE people (id VARCHAR(9) PRIMARY KEY)")
+            database.letWrite(false)
+            val app = OrbelApp(config.copy(database = database.config))
+            app.routes(
+                routes {
+                    get("/people") { handle { _: Call -> app.database.query("SELECT id FROM people") { it.text("id") } } }
+                    post("/people") { handle { _: Call -> app.database.execute("INSERT INTO people (id) VALUES ('ada')") } }
+                },
+            )
+            coroutineScope { repeat(4) { launch { app.database.transaction { delay(200.milliseconds) } } } }
+            val api = app.build()
+            test(TestClient(api)) { database.letWrite(true) }
+            api.close()
+        }
+
+    @TestFactory
+    fun `writes again after a write that a former primary refused`() =
+        onceReadOnly { client, letWrite ->
+            val refused = client.post("/people", "")
+            letWrite()
+            assertEquals(listOf(503, 200), listOf(refused, client.post("/people", "")).map { it.status })
+            assertEquals("1", refused.headers["Retry-After"])
+        }
+
+    @TestFactory
+    fun `says that the database only reads, and writes again once it can`() =
+        onceReadOnly { client, letWrite ->
+            val states = mutableListOf(client.get("/ready").text())
+            // Another connection to the former primary, that the next check finds.
+            assertEquals(200, client.get("/people").status)
+            letWrite()
+            repeat(2) {
+                delay(1.seconds)
+                states += client.get("/ready").text()
+            }
+            val readOnly = """{"data":{"status":"ok","database":"read_only"}}"""
+            assertEquals(listOf(readOnly, readOnly, """{"data":{"status":"ok"}}"""), states)
+            assertEquals(200, client.post("/people", "").status)
+            assertEquals(List(2) { "the database changed its access" }, journal.messages(Level.WARN))
         }
 
     @TestFactory

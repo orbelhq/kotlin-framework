@@ -35,6 +35,7 @@ public data object Postgres : Dialect {
             "logServerErrorDetail" to "false",
             "tcpKeepAlive" to "true",
             "readOnlyMode" to "always",
+            "socketFactory" to PostgresSockets::class.java.name,
         )
 
     override fun source(
@@ -52,6 +53,12 @@ public data object Postgres : Dialect {
     override fun isConflict(error: SQLException): Boolean = error.sqlState in conflicts
 
     override fun isBusy(error: SQLException): Boolean = error.sqlState in busy || isUnreachable(error)
+
+    /** read_only_sql_transaction */
+    override fun isReadOnly(error: SQLException): Boolean = error.sqlState == "25006"
+
+    override val readOnlyCheck: String =
+        "SELECT CASE current_setting('transaction_read_only') WHEN 'on' THEN 1 ELSE 0 END AS only_reads"
 
     override fun isLost(error: SQLException): Boolean = error.sqlState in lost || isBroken(error)
 }

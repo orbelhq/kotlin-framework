@@ -1,7 +1,6 @@
 package com.orbelhq.orbel.database
 
 import com.orbelhq.orbel.config.DatabaseConfig
-import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -13,17 +12,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.sql.Connection
-import java.sql.DriverManager
 import java.sql.PreparedStatement
 import java.sql.SQLException
 import java.sql.SQLTransientConnectionException
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
-import kotlin.time.Duration.Companion.seconds
-
-/** How long a query waits for a connection before the database counts as busy. */
-private val patience = 5.seconds
 
 /** Why the database could not answer, when it is not the query itself. */
 public enum class Outage {
@@ -79,7 +73,11 @@ public class Database internal constructor(
         sql: String,
         vararg parameters: Any?,
         read: (Row) -> R,
-    ): List<R> = readable().prepared(Query(sql, parameters)) { rowsOf(it.executeQuery()) }.map(read)
+    ): List<R> {
+        val weight = currentCoroutineContext()[Weight] ?: Weight.unbounded()
+        val rows = readable().prepared(Query(sql, parameters)) { weight.receiving { rowsOf(it.executeQuery(), weight) } }
+        return rows.map(read)
+    }
 
     /** Runs a statement, and gives how many rows it found to change. */
     public suspend fun execute(
@@ -127,19 +125,30 @@ public class Database internal constructor(
 
     /** Throws when the database does not answer. */
     public suspend fun ping() {
+        access()
+    }
+
+    /**
+     * What the server lets do now. The connection to one that only reads closes: after a switchover, the next one follows the
+     * address to the new primary. Throws when the server does not answer.
+     */
+    internal suspend fun access(): Access =
         try {
-            query("SELECT 1") {}
+            readable().prepared(Query(dialect.readOnlyCheck, emptyArray())) { statement ->
+                val onlyReads = rowsOf(statement.executeQuery(), Weight.unbounded()).single().long("only_reads") == 1L
+                if (onlyReads && main == null) opened.value.evictConnection(statement.connection)
+                if (onlyReads) Access.READ_ONLY else Access.READ_WRITE
+            }
         } catch (error: SQLException) {
             throw IllegalStateException("The database of DATABASE_URL does not answer: ${error.message}", error)
         }
-    }
 
     /** Why the database could not answer, `null` when the error is not of that kind. */
     public fun outageOf(error: Throwable): Outage? {
-        val causes = generateSequence(error) { it.cause }.filterIsInstance<SQLException>()
-        return causes.firstNotNullOfOrNull {
+        if (isFull(error)) return Outage.LOST
+        return generateSequence(error) { it.cause }.filterIsInstance<SQLException>().firstNotNullOfOrNull {
             when {
-                dialect.isBusy(it) -> Outage.BUSY
+                dialect.isBusy(it) || dialect.isReadOnly(it) -> Outage.BUSY
                 dialect.isLost(it) -> Outage.LOST
                 else -> null
             }
@@ -175,7 +184,27 @@ public class Database internal constructor(
             }
         }
 
-    private suspend fun <R> blocking(work: (Connection, Running) -> R): R = holding { held -> held.turn.withLock { runOn(held, work) } }
+    private suspend fun <R> blocking(work: (Connection, Running) -> R): R =
+        holding { held ->
+            held.turn.withLock { runOn(held, work) }
+        }
+
+    /**
+     * After a switchover, the address leads to the new primary, and the open connections to the former one, which refuses
+     * the writes. A connection whose rows were cut serves no other request: a driver does not always say that it is broken.
+     * It runs on the thread of the query: a client that left changes nothing to it.
+     */
+    private fun <R> followed(
+        connection: Connection,
+        work: () -> R,
+    ): R =
+        try {
+            work()
+        } catch (error: SQLException) {
+            if (main == null && dialect.isReadOnly(error)) forgetServer()
+            if (isFull(error)) opened.value.evictConnection(connection)
+            throw error
+        }
 
     private suspend fun <R> runOn(
         held: Held,
@@ -184,10 +213,15 @@ public class Database internal constructor(
         held.requireWhole()
         val running = Running()
         try {
-            return stoppable(threads, running) { work(held.connection, running) }
+            return stoppable(threads, running) { followed(held.connection) { work(held.connection, running) } }
         } finally {
             if (running.isStopped && held.isTransaction) held.hasStoppedQuery = true
         }
+    }
+
+    /** Closes each connection, once given back: the next ones follow the address. */
+    internal fun forgetServer() {
+        opened.value.hikariPoolMXBean.softEvictConnections()
     }
 
     /** Gives the connection that the coroutine holds, or takes one for the time of `work`. */
@@ -232,7 +266,7 @@ public class Database internal constructor(
             currentCoroutineContext().ensureActive()
             held.requireWhole()
             always {
-                connection.commit()
+                followed(connection) { connection.commit() }
                 connection.autoCommit = true
             }
             return result
@@ -245,48 +279,5 @@ public class Database internal constructor(
     /** Runs to its end, even for a client that left: a connection is always given back. */
     private suspend fun <R> always(work: () -> R): R = withContext(NonCancellable + threads) { work() }
 
-    private fun open(): HikariDataSource {
-        val source = dialect.source(config, forScripts)
-        requireDriver(dialect, source.url)
-        val settings =
-            HikariConfig().apply {
-                poolName = "orbel"
-                jdbcUrl = source.url
-                dataSourceProperties = source.properties()
-                maximumPoolSize = config.maxConnections
-                minimumIdle = 0
-                isReadOnly = main != null
-                connectionTimeout = patience.inWholeMilliseconds
-                // The first query says what is wrong, with the error of the driver.
-                initializationFailTimeout = -1
-            }
-        return HikariDataSource(settings)
-    }
+    private fun open(): HikariDataSource = poolOf(dialect.source(config, forScripts), config, onlyReads = main != null)
 }
-
-/** The error of JDBC names neither the library nor the setting. */
-internal fun requireDriver(
-    dialect: Dialect,
-    url: String,
-) {
-    check(DriverManager.drivers().anyMatch { it.acceptsURL(url) }) {
-        "Nothing opens a DATABASE_URL in ${dialect.name}: add runtimeOnly(\"${dialect.driver}\") to the dependencies of the project."
-    }
-}
-
-/**
- * Undoes a transaction, and gives whether the connection is as it was before: one that is not serves no other request. What
- * breaks here does not hide the reason.
- */
-internal fun undo(
-    connection: Connection,
-    reason: Throwable,
-): Boolean =
-    try {
-        connection.rollback()
-        connection.autoCommit = true
-        true
-    } catch (error: SQLException) {
-        reason.addSuppressed(error)
-        false
-    }
