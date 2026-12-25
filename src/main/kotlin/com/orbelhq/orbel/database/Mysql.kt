@@ -8,8 +8,11 @@ import kotlin.time.Instant
 /** A duplicate entry, a row that others point to, a row that points to none. */
 private val conflicts = setOf(1062, 1451, 1452)
 
-/** Too many connections, a wait for a lock that is too long, a deadlock, a query that was stopped. */
-private val busy = setOf(1040, 1205, 1213, 1317)
+/**
+ * Too many connections, a wait for a lock that is too long, a deadlock, a query that was stopped, a row that changed since the
+ * transaction of MariaDB read it.
+ */
+private val busy = setOf(1020, 1040, 1205, 1213, 1317)
 
 /** The server stops, or a person ends the connection. */
 private val lost = setOf(1053, 1927, 3169)
