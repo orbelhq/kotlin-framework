@@ -81,24 +81,25 @@ class MigrationsTest {
             // SQLite waits for its file, whatever the table.
             if (database.dialect.migrationLock == null) return@onEach
             database.execute("CREATE TABLE posts (id INTEGER)")
-            val migrations = Migrations(database.config, Files.createTempDirectory("orbel"))
-            migrations.write("date_posts", "ALTER TABLE posts ADD COLUMN day INTEGER;\n")
-            database.transaction {
-                database.query("SELECT id FROM posts") {}
-                assertFailsWith<FailedMigration> { withTimeout(10.seconds) { migrations.apply() } }
+            for ((column, start) in mapOf("day" to "", "hour" to "-- orbel:no-transaction\n")) {
+                val migrations = Migrations(database.config, Files.createTempDirectory("orbel"))
+                migrations.write("add_$column").writeText("${start}ALTER TABLE posts ADD COLUMN $column INTEGER;\n")
+                database.transaction {
+                    database.query("SELECT id FROM posts") {}
+                    assertFailsWith<FailedMigration> { withTimeout(10.seconds) { migrations.apply() } }
+                }
+                assertEquals(listOf("0001_add_$column.sql"), migrations.apply())
             }
-            assertEquals(listOf("0001_date_posts.sql"), migrations.apply())
         }
 
     @TestFactory
     fun `waits as long as it needs for an index that is built outside a transaction`() =
         onEach { database ->
-            // In SQLite, nothing runs outside a transaction.
-            if (database.dialect == Sqlite) return@onEach
+            // The index of MySQL holds back the queries of its table while it waits, and nothing runs alone in SQLite.
+            if (database.dialect != Postgres) return@onEach
             database.execute("CREATE TABLE posts (id INTEGER)")
             val migrations = Migrations(database.config, Files.createTempDirectory("orbel"))
-            val way = if (database.dialect == Postgres) "CONCURRENTLY " else ""
-            migrations.write("index_posts").writeText("-- orbel:no-transaction\nCREATE INDEX ${way}posts_by_id ON posts (id);\n")
+            migrations.write("index_posts").writeText("-- orbel:no-transaction\nCREATE INDEX CONCURRENTLY posts_by_id ON posts (id);\n")
             val applied =
                 database.transaction {
                     database.execute("INSERT INTO posts (id) VALUES (1)")
@@ -106,6 +107,36 @@ class MigrationsTest {
                 }
             assertEquals(listOf("0001_index_posts.sql"), withTimeout(20.seconds) { applied.awaitAll() }.flatten())
         }
+
+    @Test
+    fun `gives a day to the statements of PostgreSQL that hold back no query of their table`() {
+        val passing =
+            listOf(
+                "-- orbel:no-transaction\n-- it's slow; /* wait\nCREATE UNIQUE INDEX CONCURRENTLY posts_by_id ON posts (id); -- done;\n",
+                "/* very;\nslow */ reindex table\nconcurrently posts",
+                "REINDEX (VERBOSE, CONCURRENTLY) TABLE posts",
+                "DROP INDEX CONCURRENTLY posts_by_id",
+            )
+        assertEquals(passing, passing.filter(Postgres::letsPass))
+        assertEquals(listOf(86_400L, 2L), listOf(Postgres, Mysql).map { it.waitOf(passing.first()) })
+    }
+
+    @Test
+    fun `gives a short wait to the other statements, whatever their comments and their texts say`() {
+        val blocking =
+            listOf(
+                "CREATE INDEX posts_by_id ON posts (id); -- concurrently",
+                "/* a /* b */ concurrently */ ALTER TABLE posts ADD COLUMN day INTEGER",
+                "/* /* */ create index concurrently x on posts (id) */ ALTER TABLE posts ADD COLUMN day INTEGER",
+                "CREATE INDEX concurrently\u00e9 ON posts (id)",
+                "ALTER TABLE posts ADD COLUMN day TEXT DEFAULT 'concurrently'",
+                "ALTER TABLE posts ADD COLUMN \"create index concurrently\" INTEGER",
+                "REINDEX (CONCURRENTLY FALSE) TABLE posts",
+                "CREATE INDEX CONCURRENTLY posts_by_id ON posts (id); ALTER TABLE posts ADD COLUMN day INTEGER;",
+                "ALTER TABLE posts ADD COLUMN day INTEGER; DROP INDEX CONCURRENTLY posts_by_id;",
+            )
+        assertEquals(emptyList(), blocking.filter(Postgres::letsPass))
+    }
 
     @TestFactory
     fun `says what to do when a migration outside a transaction fails`() =
@@ -127,7 +158,7 @@ class MigrationsTest {
                 assertTrue(ran.isCompleted)
 
                 suspend fun version() = database.query("PRAGMA user_version") { it.long("user_version") }.single()
-                assertEquals(listOf(86_400L, 2L), listOf(lock.patiently(database) { version() }, version()))
+                assertEquals(listOf(9L, 2L), listOf(lock.within(9L, database) { version() }, version()))
                 val connection = DriverManager.getConnection("jdbc:sqlite::memory:")
                 connection.use { it.createStatement().use { statement -> Postgres.run(statement, "SELECT 1") } }
             }

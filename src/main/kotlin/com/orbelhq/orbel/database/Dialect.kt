@@ -57,6 +57,9 @@ public sealed interface Dialect {
     /** `null` for a database whose first write gives a transaction all of it. */
     public val migrationLock: MigrationLock? get() = null
 
+    /** Whether a migration outside a transaction holds back no query of its table while it waits: it then has a day. */
+    public fun letsPass(migration: String): Boolean = false
+
     /** What JDBC opens. A connection for `scripts` runs several statements at once, which the others refuse. */
     public fun source(
         config: DatabaseConfig,

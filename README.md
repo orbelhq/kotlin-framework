@@ -215,8 +215,9 @@ when (val changed = table.change<OrderClosed>(id) { if (it.isPaid) Changed.Refus
 
 A migration is SQL: `./orbel make migration add_age_to_users`, then `./orbel migrate`. The API never applies one when it
 starts. Each one runs in a transaction. With `-- orbel:no-transaction` in place of its first line, it runs outside one, for a single
-statement:
-an index on a large table of PostgreSQL, that holds back no write. When it fails, drop what it left before you migrate again:
+statement. A migration that cannot have its table within 2 seconds fails, as the queries of this table wait behind it. Only an index
+`CONCURRENTLY` of PostgreSQL, alone in its file, has a day: it holds back no write. When it fails, drop what it left before you
+migrate again:
 
 ```sql
 -- orbel:no-transaction

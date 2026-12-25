@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A migration outside a transaction that cannot have its table fails after 2 seconds, as the others do, instead of holding back the
+  queries of this table. An index `CONCURRENTLY` of PostgreSQL, alone in its file, lets them pass and still has a day.
+
 ## [0.1.0-alpha.7] - 2026-12-25
 
 ### Added
