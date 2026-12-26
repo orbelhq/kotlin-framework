@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.11] - 2026-12-26
+
 ### Added
 
 - `orbelCheck` holds the role of each file of a domain, by its name: `UserController.kt`, `UserService.kt`. The files of a package see

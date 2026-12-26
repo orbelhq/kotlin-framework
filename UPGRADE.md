@@ -2,7 +2,7 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
-## Unreleased
+## 0.1.0-alpha.11
 
 `./orbel check` refuses more code; the API runs as before. Where it now says no:
 
