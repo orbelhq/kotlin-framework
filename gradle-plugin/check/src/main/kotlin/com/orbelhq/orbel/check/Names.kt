@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtCallableDeclaration
 import org.jetbrains.kotlin.psi.KtCallableReferenceExpression
 import org.jetbrains.kotlin.psi.KtClassLikeDeclaration
+import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtImportDirective
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtNamedDeclaration
@@ -14,6 +15,8 @@ import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtPackageDirective
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtUserType
+
+private val blanks = Regex("""[\s`]""")
 
 /** What a file declares outside any class. */
 internal class Declared(
@@ -43,6 +46,44 @@ internal class Names(
             .takeWhile(String::isNotEmpty)
             .firstNotNullOfOrNull { byName[it] }
             ?.find { !it.isPrivate }
+
+    /** The declaration of a whole name and no other, inside a class too: `shop.users.User.Status`. */
+    fun exactly(name: String): Declared? {
+        val outer = whole(name) ?: return null
+        val inner = name.removePrefix("${outer.source.packageName}.${outer.element.name}").split('.').drop(1)
+        return inner
+            .fold(outer.element as KtNamedDeclaration?) { element, part ->
+                (element as? KtClassOrObject)?.declarations?.filterIsInstance<KtClassOrObject>()?.find { it.name == part }
+            }?.let { Declared(outer.source, it) }
+    }
+
+    /** What a call makes or runs, or null when it is the method of a value. */
+    fun calledBy(
+        source: Source,
+        call: KtCallExpression,
+    ): Declared? {
+        val whole = wholeNameOf(source, call)
+        return if (whole == null) (call.calleeExpression as? KtNameReferenceExpression)?.let { of(source, it) } else exactly(whole)
+    }
+
+    /** The whole name of what is called, that the call or an import writes. A name alone may be of the package of the file. */
+    fun wholeNameOf(
+        source: Source,
+        call: KtCallExpression,
+    ): String? {
+        val name = call.calleeExpression?.text.orEmpty()
+        val qualified = (call.parent as? KtQualifiedExpression)?.takeIf { it.selectorExpression == call }
+        val owner = qualified?.receiverExpression?.text?.replace(blanks, "") ?: return source.importOf(name)
+        val first = owner.substringBefore('.')
+        val start = if (isValue(call, first)) "" else startOf(source, first)
+        return "$start${owner.removePrefix(first)}.$name"
+    }
+
+    /** What a whole name starts with: a class of the package, one that the file imports, or a package. */
+    private fun startOf(
+        source: Source,
+        first: String,
+    ): String = "${source.packageName}.$first".takeIf { exactly(it) != null } ?: source.importOf(first) ?: first
 
     /** What another file of the package gives to a name, unless the file gives it another meaning. */
     fun beside(
