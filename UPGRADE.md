@@ -2,6 +2,13 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## 0.1.0-alpha.12
+
+`./orbel check` refuses more code; the API runs as before. Where it now says no:
+
+- `Created(app.database)`, or `of(app.database)` with `import app.posts.PostService.Companion.of`, in the routes, a module or
+  `bootstrap/`: give `app` to the constructor of the service, or of an adapter in `infrastructure/`.
+
 ## 0.1.0-alpha.11
 
 `./orbel check` refuses more code; the API runs as before. Where it now says no:

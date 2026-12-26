@@ -5,12 +5,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.12] - 2026-12-26
+
 ### Fixed
 
 - `orbelCheck` accepts `com.orbelhq.orbel.session.DatabaseSessions(app.database)` in `bootstrap/`, by its whole name as with an import,
   and so a service or an adapter written by its whole name.
 - `orbelCheck` refuses to give the database to a class or a function of Orbel that gives it back, such as `Created(app.database)`, and
-  to a function of a class that names the storage, `PostService.of(app.database)`.
+  to a function of a class that is imported by its own name, such as `of(app.database)` with `import app.posts.PostService.Companion.of`.
 
 ## [0.1.0-alpha.11] - 2026-12-26
 
