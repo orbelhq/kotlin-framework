@@ -22,7 +22,8 @@ Orbel validates the input, shapes the response, formats every error and document
 PHP, Go, Node.js, Rust and Kotlin, and keeps the idioms of each language: here coroutines, value classes, sealed types and
 `kotlinx.serialization`, without reflection at run time.
 
-> **Warning:** Version 0.x is an alpha: its API may still change. It is not ready for production.
+> **Warning:** `0.1.0` is a release candidate: try it on a real project, and wait for `0.1.0` before production. Before 1.0, a minor
+> version may still break the API. [What it has not yet](ARCHITECTURE.md#not-yet), such as `POST /mcp`, files and background jobs.
 
 - [Start](#start)
 - [A route](#a-route)
