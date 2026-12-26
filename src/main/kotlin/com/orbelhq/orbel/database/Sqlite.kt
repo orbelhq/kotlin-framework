@@ -23,6 +23,8 @@ public data object Sqlite : Dialect {
     override val schemes: Set<String> = setOf("sqlite")
     override val driver: String = "org.xerial:sqlite-jdbc"
 
+    override val hasOneWriter: Boolean = true
+
     /** A transaction takes the file as it begins, so that two of them never wait for each other. */
     private val settings =
         mapOf("journal_mode" to "WAL", "busy_timeout" to "5000", "foreign_keys" to "true", "transaction_mode" to "IMMEDIATE")

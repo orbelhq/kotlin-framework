@@ -77,7 +77,8 @@ session (or else of `Authorization`), the key, the method and the path as the ro
    crash leaves both or none.
 3. An error, a `5xx` or a cancellation rolls all of it back and gives the key up. After a crash, the end of the lease does.
 
-SQLite has one writer: an idempotent route makes every other write wait. Prefer PostgreSQL for such an API.
+SQLite has one writer: the writes of a process pass in the order that they came (`Turns`), and leave the connections to the
+reads. An idempotent route makes every other write wait. Prefer PostgreSQL for such an API.
 
 ## Modules
 

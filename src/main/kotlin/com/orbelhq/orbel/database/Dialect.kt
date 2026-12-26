@@ -60,6 +60,9 @@ public sealed interface Dialect {
     /** Whether a migration outside a transaction holds back no query of its table while it waits: it then has a day. */
     public fun letsPass(migration: String): Boolean = false
 
+    /** Whether one transaction at a time writes, whatever its rows. */
+    public val hasOneWriter: Boolean get() = false
+
     /** What JDBC opens. A connection for `scripts` runs several statements at once, which the others refuse. */
     public fun source(
         config: DatabaseConfig,
