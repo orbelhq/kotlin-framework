@@ -86,9 +86,9 @@ class TablesTest {
     @Test
     fun `refuses the storage to the controller, by any library`() {
         shop.write("posts/PostController.kt", "import $ORBEL.foundation.OrbelApp\nimport org.jooq.DSLContext\nimport $ORBEL.data.Table")
-        shop.write("orders/http/OrderController.kt", "import org.postgresql.Driver")
+        shop.write("orders/interfaces/OrderController.kt", "import org.postgresql.Driver")
         shop.assertRefused(
-            "OrderController.kt:2" to "http may not use org.postgresql.Driver",
+            "OrderController.kt:2" to "interfaces may not use org.postgresql.Driver",
             "PostController.kt:2" to "OrbelApp is refused here: only the service",
             "PostController.kt:3" to "org.jooq.DSLContext is refused here",
             "PostController.kt:4" to "data.Table is refused here",

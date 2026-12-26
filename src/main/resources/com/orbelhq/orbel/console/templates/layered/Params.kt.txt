@@ -1,4 +1,4 @@
-package {{root}}.{{folder}}.http
+package {{root}}.{{folder}}.interfaces
 
 import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable

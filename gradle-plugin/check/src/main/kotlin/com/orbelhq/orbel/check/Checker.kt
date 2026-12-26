@@ -7,7 +7,7 @@ import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.streams.asSequence
 
-private val rules = listOf(escapes, assertions, cancellation, layers, lengths, fileLengths, packages)
+private val rules = listOf(escapes, assertions, cancellation, layers, renamedLayer, lengths, fileLengths, packages)
 
 /** Checks the sources of a project, and gives what they break, in the order of the files. */
 public fun check(project: Project): List<Finding> {

@@ -89,10 +89,10 @@ class CheckerTest {
             "orders/application/A.kt",
             "package shop.orders.application\nimport shop.orders.infrastructure.Sql\nimport java.sql.Connection",
         )
-        write("orders/http/A.kt", "package shop.orders.http\nimport shop.orders.infrastructure.Sql\nimport java.sql.Connection")
+        write("orders/interfaces/A.kt", "package shop.orders.interfaces\nimport shop.orders.infrastructure.Sql\nimport java.sql.Connection")
         write(
             "orders/infrastructure/A.kt",
-            "package shop.orders.infrastructure\nimport shop.orders.http.Routes\nimport java.sql.Connection",
+            "package shop.orders.infrastructure\nimport shop.orders.interfaces.Routes\nimport java.sql.Connection",
         )
         write("orders/OrderModule.kt", "package shop.orders\nimport shop.orders.infrastructure.Sql")
         assertRefused(
@@ -100,9 +100,21 @@ class CheckerTest {
             "application may not use java.sql.Connection",
             "domain may not use shop.orders.application.Pay",
             "domain may not use shop.users.domain.User",
-            "http may not use shop.orders.infrastructure.Sql",
-            "http may not use java.sql.Connection",
-            "infrastructure may not use shop.orders.http.Routes",
+            "infrastructure may not use shop.orders.interfaces.Routes",
+            "interfaces may not use shop.orders.infrastructure.Sql",
+            "interfaces may not use java.sql.Connection",
+        )
+    }
+
+    @Test
+    fun `refuses the old name of the interfaces beside the layers, and leaves it free elsewhere`() {
+        write("orders/http/A.kt", "package shop.orders.http")
+        write("orders/http/infrastructure/A.kt", "package shop.orders.http.infrastructure")
+        write("orders/infrastructure/http/A.kt", "package shop.orders.infrastructure.http\nimport java.net.http.HttpClient")
+        write("http/A.kt", "package shop.http")
+        assertRefused(
+            "rename this folder to interfaces/, as the layer.",
+            "rename this folder to interfaces/, as the layer.",
         )
     }
 
@@ -113,10 +125,10 @@ class CheckerTest {
             "package shop.orders.application\nimport kotlinx.coroutines.async\nimport kotlin.uuid.Uuid\nimport org.sqlite.SQLiteDataSource",
         )
         write(
-            "orders/http/A.kt",
-            "package shop.orders.http\nimport com.orbelhq.orbel.routing.Routes\nimport com.orbelhq.orbel.foundation.OrbelApp",
+            "orders/interfaces/A.kt",
+            "package shop.orders.interfaces\nimport com.orbelhq.orbel.routing.Routes\nimport com.orbelhq.orbel.foundation.OrbelApp",
         )
-        assertRefused("application may not use org.sqlite.SQLiteDataSource", "http may not use com.orbelhq.orbel.foundation.OrbelApp")
+        assertRefused("application may not use org.sqlite.SQLiteDataSource", "interfaces may not use com.orbelhq.orbel.foundation.OrbelApp")
     }
 
     @Test

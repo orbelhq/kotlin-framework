@@ -90,5 +90,5 @@ internal class Domains(
 /** The layer that a folder of a domain says, for the files and the folders inside it. */
 internal fun layerRoleOf(place: List<String>): Role? =
     place.drop(1).firstNotNullOfOrNull { part ->
-        listOf(Role.DOMAIN, Role.APPLICATION, Role.INFRASTRUCTURE, Role.HTTP).find { it.name.lowercase() == part }
+        listOf(Role.DOMAIN, Role.APPLICATION, Role.INFRASTRUCTURE, Role.INTERFACES).find { it.name.lowercase() == part }
     }

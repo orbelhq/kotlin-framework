@@ -11,17 +11,21 @@ class BoundariesTest {
     private val shop by lazy { Shop(folder) }
 
     @Test
-    fun `refuses what a domain keeps for itself to the infrastructure and to the http of another one`() {
+    fun `refuses what a domain keeps for itself to the infrastructure and to the interfaces of another one`() {
         shop.writeUsers()
         shop.write("orders/infrastructure/SqlOrders.kt", "import shop.users.UserService", "class SqlOrders")
-        shop.write("orders/http/OrderRoutes.kt", "import shop.orders.infrastructure.SqlOrders", "import shop.users.toResponse")
-        shop.write("bills/infrastructure/SqlBills.kt", "import shop.orders.infrastructure.SqlOrders", "import shop.orders.http.OrderRoutes")
+        shop.write("orders/interfaces/OrderRoutes.kt", "import shop.orders.infrastructure.SqlOrders", "import shop.users.toResponse")
+        shop.write(
+            "bills/infrastructure/SqlBills.kt",
+            "import shop.orders.infrastructure.SqlOrders",
+            "import shop.orders.interfaces.OrderRoutes",
+        )
         shop.write("bills/application/Pay.kt", "import shop.users.UserResponse")
         shop.assertRefused(
             "Pay.kt:2" to "application may not use shop.users.UserResponse",
             "SqlBills.kt:2" to "SqlOrders is refused here: it belongs to orders, whose service another domain calls.",
-            "SqlBills.kt:3" to "infrastructure may not use shop.orders.http.OrderRoutes",
-            "OrderRoutes.kt:2" to "http may not use shop.orders.infrastructure.SqlOrders",
+            "SqlBills.kt:3" to "infrastructure may not use shop.orders.interfaces.OrderRoutes",
+            "OrderRoutes.kt:2" to "interfaces may not use shop.orders.infrastructure.SqlOrders",
             "OrderRoutes.kt:3" to "it belongs to users",
         )
     }
@@ -50,16 +54,16 @@ class BoundariesTest {
             "private val table = app.table<Row, Long>(\"orders\")",
             "}",
         )
-        shop.write("orders/http/OrderController.kt", "class OrderController")
+        shop.write("orders/interfaces/OrderController.kt", "class OrderController")
         shop.write(
             "orders/OrderModule.kt",
-            "import shop.orders.http.OrderController\nimport shop.orders.infrastructure.SqlOrders\nimport $ORBEL.http.ProblemType",
+            "import shop.orders.interfaces.OrderController\nimport shop.orders.infrastructure.SqlOrders\nimport $ORBEL.http.ProblemType",
             "fun orderModule(app: App) {\nSqlOrders(app.database)\napp.table<Row, Long>(\"orders\")\n}",
         )
-        shop.write("orders/OrderService.kt", "import shop.orders.http.OrderController\nimport shop.orders.infrastructure.SqlOrders")
+        shop.write("orders/OrderService.kt", "import shop.orders.interfaces.OrderController\nimport shop.orders.infrastructure.SqlOrders")
         shop.assertRefused(
             "OrderModule.kt:7" to "the tables are opened here",
-            "OrderService.kt:2" to "a file of the role Service does not know the http of its domain.",
+            "OrderService.kt:2" to "a file of the role Service does not know the interfaces of its domain.",
         )
     }
 

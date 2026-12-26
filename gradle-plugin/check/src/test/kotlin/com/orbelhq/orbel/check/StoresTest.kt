@@ -98,7 +98,7 @@ class StoresTest {
     fun `follows the tables from every file that a request goes through`() {
         writeOrders()
         shop.write("orders/OwnerOnly.kt", "import $ORBEL.http.Middleware", "class OwnerOnly(private val rows: OrderRows)")
-        shop.write("orders/http/OrderPage.kt", "import shop.orders.OrderRows")
+        shop.write("orders/interfaces/OrderPage.kt", "import shop.orders.OrderRows")
         shop.write("orders/OrderController.kt", "class OrderController(private val lines: OrderLines, private val links: OrderLinks)")
         shop.write("orders/OrderRoutes.kt", "fun orderRoutes(app: Any): Any = OrderRows(app)")
         shop.write("orders/OrderService.kt", "class OrderService(val rows: OrderRows)")

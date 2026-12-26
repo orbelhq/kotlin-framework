@@ -40,7 +40,7 @@ internal enum class Role(
     DOMAIN,
     APPLICATION,
     INFRASTRUCTURE,
-    HTTP,
+    INTERFACES,
     ;
 
     /** As the name of a class ends: `Service`. */
@@ -51,7 +51,7 @@ internal enum class Role(
 
     companion object {
         /** What faces the client or starts the domain: nothing inside knows it, nor does another domain. */
-        private val entry = setOf(ROUTES, CONTROLLER, RESPONSE, HTTP, MODULE, JOBS)
+        private val entry = setOf(ROUTES, CONTROLLER, RESPONSE, INTERFACES, MODULE, JOBS)
 
         /** What a domain keeps for itself: another one, or a seed, calls its service. */
         val private: Set<Role> = entry + INFRASTRUCTURE + STORE
@@ -75,7 +75,7 @@ internal enum class Role(
                 MODEL to private + setOf(SERVICE, PARAMS),
                 OTHER to entry,
                 MIDDLEWARE to entry + setOf(STORE, INFRASTRUCTURE),
-                HTTP to setOf(STORE),
+                INTERFACES to setOf(STORE),
             )
 
         /** What a class does whatever the name of its file. A client of another API still has its own `StripeResponse`. */

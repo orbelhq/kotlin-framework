@@ -7,7 +7,7 @@ import com.orbelhq.orbel.testing.testApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import {{root}}.bootstrap.api
-import {{root}}.{{folder}}.http.{{model}}Response
+import {{root}}.{{folder}}.interfaces.{{model}}Response
 
 private const val PATH = "/v{{version}}/{{path}}"
 
