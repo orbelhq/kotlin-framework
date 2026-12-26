@@ -57,6 +57,33 @@ class TablesTest {
     }
 
     @Test
+    fun `reads the whole name of a class as its import`() {
+        shop.write(
+            "posts/PostService.kt",
+            "import $ORBEL.foundation.Replica\nclass PostService(replica: Replica) {\nclass Rows(replica: Replica)\n}",
+        )
+        assertOpened(
+            "import shop.posts.PostService.Rows\nfun a(app: App) {\n$ORBEL.session.DatabaseSessions(app.database)\n" +
+                "shop.posts.PostService(app.replica)\nshop.posts.PostService.Rows(app.replica)\nRows(app.replica)\n" +
+                "PostService.Rows(app.replica)\n$ORBEL.session\n.DatabaseSessions(app.database)\n}",
+        )
+    }
+
+    @Test
+    fun `refuses to give the database to a whole name that gives it back`() {
+        shop.write(
+            "posts/PostService.kt",
+            "import $ORBEL.data.Database\nclass PostService(base: Database) {\ncompanion object { fun of(base: Database) = base }\n}",
+        )
+        assertOpened("fun a(app: App) = shop.posts.PostService.of(app.database)", 2)
+        assertOpened("import shop.posts.PostService.Companion.of\nfun a(app: App) = of(app.database)", 3)
+        assertOpened("fun a(app: App) = $ORBEL.routing.Created(app.database).body", 2)
+        assertOpened("import $ORBEL.routing.Created\nfun a(app: App) = Created(app.database).body", 3)
+        assertOpened("fun a(app: App) = $ORBEL.session.DatabaseSessions(app.database).with(app.database)", 2)
+        assertOpened("fun a(app: App, com: Shop) = com.orbelhq.orbel.session.DatabaseSessions(app.database)", 2)
+    }
+
+    @Test
     fun `refuses the storage to the controller, by any library`() {
         shop.write("posts/PostController.kt", "import $ORBEL.foundation.OrbelApp\nimport org.jooq.DSLContext\nimport $ORBEL.data.Table")
         shop.write("orders/http/OrderController.kt", "import org.postgresql.Driver")

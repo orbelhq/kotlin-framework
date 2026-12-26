@@ -2,7 +2,6 @@ package com.orbelhq.orbel.check
 
 import org.jetbrains.kotlin.com.intellij.psi.PsiElement
 import org.jetbrains.kotlin.psi.KtCallExpression
-import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtValueArgument
@@ -38,7 +37,7 @@ private fun isUsed(
     database: PsiElement,
     source: Source,
     domains: Domains,
-): Boolean = !isSettings(database) && receiverOf(database)?.let { keeps(it, source, domains) } != true
+): Boolean = !isSettings(database) && callOf(database)?.let { keeps(it, source, domains) } != true
 
 /** A name of the file itself, the label of an argument or a part of its header. */
 private fun isOwn(name: KtNameReferenceExpression): Boolean =
@@ -57,26 +56,19 @@ private fun isSettings(database: PsiElement): Boolean {
     return next?.receiverExpression == database && next.selectorExpression?.text in settings
 }
 
-/** What is called with it: `DatabaseSessions` for `DatabaseSessions(app.database)`. */
-private fun receiverOf(database: PsiElement): KtNameReferenceExpression? {
-    val call = (database.parent as? KtValueArgument)?.parent?.parent as? KtCallExpression
-    val isMember = (call?.parent as? KtQualifiedExpression)?.selectorExpression == call
-    return (call?.calleeExpression as? KtNameReferenceExpression)?.takeIf { !isMember }
-}
+/** What is called with it: `DatabaseSessions(app.database)`. */
+private fun callOf(database: PsiElement): KtCallExpression? = (database.parent as? KtValueArgument)?.parent?.parent as? KtCallExpression
 
 /**
- * Whether it is a class that asks for the storage: one of Orbel, or of another file. A function may give it back,
- * `with(app.database) { ... }`, and so does a class that takes anything, `Pair(app.database, 1)`.
+ * Whether the call makes a class that asks for the storage and keeps it: that of Orbel, or one of another file. A function may
+ * give it back, `with(app.database) { ... }`, and so does a class that takes anything, `Pair(app.database, 1)`.
  */
 private fun keeps(
-    receiver: KtNameReferenceExpression,
+    call: KtCallExpression,
     source: Source,
     domains: Domains,
 ): Boolean {
-    val declared = domains.names.of(source, receiver)
-    return when {
-        isIn(source.importOf(receiver.getReferencedName()).orEmpty(), listOf("com.orbelhq.orbel")) -> true
-        declared == null || declared.source == source -> false
-        else -> declared.element is KtClassOrObject && domains.stores.namesStorage(declared.source, declared.element)
-    }
+    if (domains.names.wholeNameOf(source, call) == SESSIONS) return true
+    val made = domains.names.calledBy(source, call) ?: return false
+    return made.source != source && domains.stores.isAskedBy(made)
 }

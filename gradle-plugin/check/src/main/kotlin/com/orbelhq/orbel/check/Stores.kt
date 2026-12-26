@@ -2,6 +2,7 @@ package com.orbelhq.orbel.check
 
 import org.jetbrains.kotlin.com.intellij.psi.PsiElement
 import org.jetbrains.kotlin.com.intellij.psi.util.PsiTreeUtil
+import org.jetbrains.kotlin.psi.KtClassOrObject
 
 /**
  * What leads to the tables: what names the storage or the application, and what uses it, through any number of files. The files
@@ -29,6 +30,9 @@ internal class Stores(
         val isWritten = source.references.any { isIn(it.name, storage + APPLICATION) && PsiTreeUtil.isAncestor(element, it.element, false) }
         return isWritten || names.inside(element).any { isIn(source.importOf(it.getReferencedName()).orEmpty(), storage + APPLICATION) }
     }
+
+    /** Whether it is a class that names the storage, such as in its constructor. */
+    fun isAskedBy(declared: Declared): Boolean = declared.element is KtClassOrObject && namesStorage(declared.source, declared.element)
 
     private tailrec fun follow(known: Set<Declared>): Set<Declared> {
         val next =

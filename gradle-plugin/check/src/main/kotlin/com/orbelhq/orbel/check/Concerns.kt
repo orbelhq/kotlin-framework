@@ -16,6 +16,9 @@ internal val storage =
 /** An application gives any table to who holds it. */
 internal const val APPLICATION: String = "com.orbelhq.orbel.foundation"
 
+/** The class of Orbel that takes the database of an application, and keeps it for itself. */
+internal const val SESSIONS: String = "com.orbelhq.orbel.session.DatabaseSessions"
+
 private val http = listOf("com.orbelhq.orbel.http", "com.orbelhq.orbel.routing", "io.ktor.server")
 
 /** A response says which version of the row it shows. */
