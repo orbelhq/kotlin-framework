@@ -42,6 +42,21 @@ class WeightTest {
         }
 
     @TestFactory
+    fun `keeps what a library read until the answer is sent`() =
+        onEach { database ->
+            // The driver of SQLite receives nothing.
+            if (database.dialect == Sqlite) return@onEach
+            database.writeTexts()
+            val weight = Weight(Share(1_500_000))
+            withContext(weight) {
+                database.lend { it.prepareStatement("SELECT body FROM texts").executeQuery().next() }
+                assertEquals(Outage.LOST, database.outageOf(assertFails { database.texts() }))
+                weight.free()
+                database.lend { it.prepareStatement("SELECT body FROM texts").executeQuery().next() }
+            }
+        }
+
+    @TestFactory
     fun `stops in the middle of what a server sends`() =
         onEach { database ->
             if (database.dialect == Sqlite) return@onEach

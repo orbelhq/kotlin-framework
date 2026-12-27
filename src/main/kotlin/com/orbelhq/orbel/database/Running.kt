@@ -13,9 +13,12 @@ import java.sql.SQLException
 import java.sql.Statement
 import kotlin.coroutines.CoroutineContext
 
-/** The statement that runs on a connection, while it does: a stop never reaches one that is closed, nor the next one. */
+/**
+ * The statement that runs on a connection, or those of a library, while it does: a stop never reaches one that is closed, nor
+ * the next one.
+ */
 internal class Running {
-    private var statement: Statement? = null
+    private val statements = mutableListOf<Statement>()
 
     /** Whether the request is over: what did not run yet never does. */
     @Volatile
@@ -39,24 +42,37 @@ internal class Running {
         }
     }
 
+    /** Runs the statements of a library, that says each one before it runs it. */
+    fun <R> each(work: (begin: (Statement) -> Unit) -> R): R =
+        try {
+            work(::begin)
+        } finally {
+            end()
+        }
+
     @Synchronized
     private fun begin(statement: Statement) {
         if (isOver) throw SQLException("The request of this query is over.")
-        this.statement = statement
+        statements.removeAll(Statement::isClosed)
+        statements += statement
     }
 
     /** Waits for a stop that has begun. */
     @Synchronized
     private fun end() {
-        statement = null
+        statements.clear()
     }
 
     @Synchronized
     fun stop() {
         isOver = true
-        isStopped = statement != null
+        isStopped = statements.isNotEmpty()
+        statements.forEach(::cancel)
+    }
+
+    private fun cancel(statement: Statement) {
         try {
-            statement?.cancel()
+            statement.cancel()
         } catch (_: SQLException) {
             // The server is gone: the connection gives up by itself.
         }
@@ -80,7 +96,7 @@ internal suspend fun <R> stoppable(
                 watch.cancel()
             }
         }
-    } catch (error: SQLException) {
+    } catch (error: Exception) {
         // The error of a query that was stopped is the end of its request, not one of the database.
         currentCoroutineContext().ensureActive()
         throw error

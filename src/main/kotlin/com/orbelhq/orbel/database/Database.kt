@@ -6,14 +6,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.SQLException
+import java.sql.Statement
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /** Why the database could not answer, when it is not the query itself. */
@@ -25,26 +24,13 @@ public enum class Outage {
     LOST,
 }
 
+private const val READS_ONLY = "The replica only reads: write with app.table and app.database."
+
 /** A statement and what its `?` stand for. */
 private class Query(
     val sql: String,
     val parameters: Array<out Any?>,
 )
-
-/** The connection that a coroutine and its children hold. One query at a time runs on it. */
-private class Held(
-    key: CoroutineContext.Key<Held>,
-    val connection: Connection,
-    val isTransaction: Boolean,
-) : AbstractCoroutineContextElement(key) {
-    val turn = Mutex()
-
-    /** Whether a query was stopped in the middle: what the databases keep of its transaction differs, so none commits it. */
-    @Volatile
-    var hasStoppedQuery: Boolean = false
-
-    fun requireWhole(): Unit = check(!hasStoppedQuery) { "A query of this transaction was stopped: nothing of it is stored." }
-}
 
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
 public class Database internal constructor(
@@ -115,6 +101,30 @@ public class Database internal constructor(
         }
 
     /**
+     * Lends the connection to a library that speaks JDBC: `database.lend { DSL.using(it).fetch(sql) }`. What it writes is a part
+     * of the open transaction, or of one of its own, that Orbel alone commits. Read the rows inside `work`: the connection is
+     * no longer lent after it.
+     */
+    public suspend fun <R> lend(work: (Connection) -> R): R {
+        val weight = currentCoroutineContext()[Weight] ?: Weight.unbounded()
+
+        suspend fun lentBy(place: Database) =
+            place.holding { held ->
+                held.turn.withLock {
+                    place.runOn(held) { connection, running ->
+                        running.each { begin -> weight.keeping { work(LentConnection(connection, Loan(this, begin, held::cut))) } }
+                    }
+                }
+            }
+        return if (main == null) transaction { lentBy(this) } else lentBy(readable())
+    }
+
+    /** Refuses the write of a library that reads, by the first word of its SQL: `null` for a statement that shows it later. */
+    internal fun requireAllowed(sql: String?): Unit = check(main == null || (sql != null && !writes(sql))) { READS_ONLY }
+
+    internal fun limit(statement: Statement): Unit = dialect.limit(statement, config.timeout)
+
+    /**
      * What reads the replica of `DATABASE_READ_URL`, or this database without one. It refuses to write. Inside a transaction of
      * this database, it reads in the transaction, whose changes the replica has not.
      */
@@ -123,7 +133,7 @@ public class Database internal constructor(
     /** Where a query reads: a replica has its own connections only when it has a server, and out of a transaction. */
     private suspend fun readable(): Database = main?.takeIf { config.readUrl == null || it.isInTransaction() } ?: this
 
-    private fun writable(): Database = also { check(main == null) { "The replica only reads: write with app.table and app.database." } }
+    private fun writable(): Database = also { check(main == null) { READS_ONLY } }
 
     /** Whether other changes are part of the same transaction. */
     public suspend fun isInTransaction(): Boolean = currentCoroutineContext()[(main ?: this).key]?.isTransaction == true
@@ -151,7 +161,7 @@ public class Database internal constructor(
     /** Why the database could not answer, `null` when the error is not of that kind. */
     public fun outageOf(error: Throwable): Outage? {
         if (isFull(error)) return Outage.LOST
-        return generateSequence(error) { it.cause }.filterIsInstance<SQLException>().firstNotNullOfOrNull {
+        return sqlErrorsOf(error).firstNotNullOfOrNull {
             when {
                 dialect.isBusy(it) || dialect.isReadOnly(it) -> Outage.BUSY
                 dialect.isLost(it) -> Outage.LOST
@@ -186,7 +196,7 @@ public class Database internal constructor(
             prepared.use { statement ->
                 query.parameters.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
                 // A migration takes the time that it needs.
-                if (!forScripts) dialect.limit(statement, config.timeout)
+                if (!forScripts) limit(statement)
                 running.run(statement, run)
             }
         }
@@ -207,8 +217,8 @@ public class Database internal constructor(
     ): R =
         try {
             work()
-        } catch (error: SQLException) {
-            if (main == null && dialect.isReadOnly(error)) forgetServer()
+        } catch (error: Exception) {
+            if (main == null && sqlErrorsOf(error).any(dialect::isReadOnly)) forgetServer()
             if (isFull(error)) opened.value.evictConnection(connection)
             throw error
         }
@@ -222,7 +232,7 @@ public class Database internal constructor(
         try {
             return stoppable(threads, running) { followed(held.connection) { work(held.connection, running) } }
         } finally {
-            if (running.isStopped && held.isTransaction) held.hasStoppedQuery = true
+            if (running.isStopped) held.cut()
         }
     }
 

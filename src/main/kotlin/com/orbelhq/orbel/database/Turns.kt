@@ -29,5 +29,10 @@ internal class Turns(
 
 private val changes = Regex("""\b(INSERT|UPDATE|DELETE|REPLACE\s+INTO)\b""", RegexOption.IGNORE_CASE)
 
+private val firstWord = Regex("""^\s*(INSERT|UPDATE|DELETE|REPLACE|MERGE)\b""", RegexOption.IGNORE_CASE)
+
+/** Whether a statement is a write by its first word. The server of a replica refuses the others, and nobody without one. */
+internal fun writes(sql: String): Boolean = firstWord.containsMatchIn(sql)
+
 /** Whether a query may change rows, as `INSERT ... RETURNING` does. A read taken for a write only waits for its turn. */
 internal fun mayWrite(sql: String): Boolean = changes.containsMatchIn(sql)

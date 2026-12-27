@@ -159,6 +159,9 @@ public sealed interface Dialect {
 internal const val NOTHING_TO_CHANGE =
     "upsert changes one column or more. To do something once for each id, create the row, and catch TakenValue."
 
+/** The errors of the driver, behind those of the libraries that wrap them. */
+internal fun sqlErrorsOf(error: Throwable): Sequence<SQLException> = generateSequence(error) { it.cause }.filterIsInstance<SQLException>()
+
 /** Nothing answers at the address, or the pool waited for too long. */
 internal fun isUnreachable(error: SQLException): Boolean = error is SQLTransientConnectionException || error.sqlState == "08001"
 

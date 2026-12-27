@@ -80,7 +80,8 @@ databases are emptied: never name one that holds anything.
 | `console`     | The command `orbel` of a project, and the templates of its domains                                 |
 
 - `gradle-plugin/` lays a project out, writes the list of its domains and defines `orbelCheck`; `gradle-plugin/check/` is the program behind `rulesCheck`.
-- Netty, Hikari and JDBC never show in a public signature.
+- Netty, Hikari and JDBC never show in a public signature, but for `Database.lend`, which gives a `java.sql.Connection` to a
+  library that stores the models.
 - `public` is what a project uses: `explicitApi()` asks for the word. An exported name cannot change in a minor release.
 - A runtime dependency needs a reason that the pull request states.
 

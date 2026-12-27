@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** A query that nothing ends but a stop. */
-private fun endless(dialect: Dialect) =
+internal fun endless(dialect: Dialect) =
     when (dialect) {
         Sqlite -> "WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers) SELECT n FROM numbers WHERE n < 0"
         Postgres -> "SELECT 1 FROM pg_sleep(600)"

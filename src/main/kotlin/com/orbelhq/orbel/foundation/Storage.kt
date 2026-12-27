@@ -5,6 +5,7 @@ import com.orbelhq.orbel.config.Config
 import com.orbelhq.orbel.database.Access
 import com.orbelhq.orbel.database.Database
 import com.orbelhq.orbel.database.Outage
+import com.orbelhq.orbel.database.sqlErrorsOf
 import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.idempotency.IdempotencyKeys
 import com.orbelhq.orbel.session.CachedSessions
@@ -16,7 +17,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
-import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicReference
 
 /** Where an API keeps what it stores. Without a table nor an idempotent route, it needs no database. */
@@ -79,8 +79,8 @@ internal class Storage(
             null -> null
         }
 
-    /** Whether a constraint refused a query that no table wrote. */
-    fun isConflict(error: Throwable): Boolean = error is SQLException && opened.isInitialized() && database.dialect.isConflict(error)
+    /** Whether a constraint refused a query that no table wrote, whatever the library that ran it. */
+    fun isConflict(error: Throwable): Boolean = opened.isInitialized() && sqlErrorsOf(error).any(database.dialect::isConflict)
 }
 
 /** What made the work fail, a cancellation of its own included. */
