@@ -51,6 +51,9 @@ database, and its connection goes back to the pool.
   writes in the transaction of the request that uses it, and a child coroutine is part of it.
 - `app.replica` reads through a second `Database`, whose connections only read. It gives its queries back to the first one inside a
   transaction, or without a `DATABASE_READ_URL`.
+- `Database.lend` gives the connection to a library that speaks JDBC, behind `LentConnection`: through it, the library
+  neither stores nor closes anything itself, and its rollback refuses the whole transaction. What its driver receives counts in `Weight` until the
+  answer is sent; that of SQLite receives nothing, so its rows are not counted.
 - `Room` keeps the connections and the bodies within a part of the memory: a process that has none left never answers again.
 - `Weight` keeps there what the requests read of the database, until their answers are sent. A driver keeps every
   row before it gives the first one, so a query is counted in its socket as it arrives. A commit, a stop and `/ready` never are.
@@ -134,7 +137,6 @@ What the other languages have and this version has not. Each one is a gap, not a
 - The commands `make api`, `version new`, `version deprecate`, `ai install`, `mcp`, `up`, `down` and `logs`; the type `date` of
   a field; `handler` and `tool` in `routes --json`.
 - Background jobs: the module `Jobs`, its tables, its settings and the commands `orbel jobs`.
-- An ORM of the project beside `app.table`, on the same transaction: not proven yet.
 - `db reset`, `make seed`, and seeds without a line: `app.seeds(...)` in `bootstrap/App.kt` declares them.
 - The field `origin` and the rest of the [common format of the log](https://github.com/orbelhq/.github/blob/main/docs/architecture/LOG-FORMAT.md).
 - `orbelCheck` holds the layers and the roles of a domain, not yet the vague names and the 12 statements of a function. The complexity and the nesting of a lambda out of any function are not measured, its lines are.

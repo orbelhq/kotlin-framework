@@ -12,6 +12,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   be left out, and `orbel routes` names the entries whose version is not open, in `pending` with `--json`.
 - `UserWebhooks.kt` holds the routes of a domain without a version, that `bootstrap/App.kt` gives to `app.routes`.
 - `app.sessionStore(store)` says where the sessions are, once for every domain.
+- `app.database.lend { connection -> ... }` gives the JDBC connection to another library, which keeps the rules of Orbel: what it
+  writes is a part of the transaction, its statements have the same time and stop with their request. `app.replica.database` lends
+  one to read, and refuses a statement that starts as a write. An error that the library wraps answers `409` and `503` as the others do.
 
 ### Changed
 

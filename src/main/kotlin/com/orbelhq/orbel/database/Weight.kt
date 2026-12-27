@@ -63,12 +63,20 @@ internal class Weight(
     /** Runs a query. The driver keeps what it receives until the end of it, beside the rows that are made of it. */
     fun <R> receiving(work: () -> R): R {
         val buffer = Weight(share)
-        received.set(buffer)
+        try {
+            return buffer.keeping(work)
+        } finally {
+            buffer.free()
+        }
+    }
+
+    /** Runs the queries of a library, whose rows nobody else counts: what the driver receives stands for them. */
+    fun <R> keeping(work: () -> R): R {
+        received.set(this)
         try {
             return work()
         } finally {
             received.remove()
-            buffer.free()
         }
     }
 

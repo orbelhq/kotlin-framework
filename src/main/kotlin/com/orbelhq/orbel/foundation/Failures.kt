@@ -42,15 +42,16 @@ internal class Failures(
         exchange: Exchange,
         error: Throwable,
     ): Response {
-        val known = problems.of(error).let { if (storage.isConflict(it)) conflictOf(it) else it }
-        val problem = known as? HttpProblem ?: refusalOf(known) ?: faultOf(exchange, error)
+        val known = problems.of(error)
+        val problem = answerOf(known) ?: conflictOf(known) ?: faultOf(exchange, error)
         return problemResponse(problem, exchange.id)
     }
 
     /** The error of a query of the project, which may be a bug of it: the log says which constraint. */
-    private fun conflictOf(error: Throwable): WriteConflict {
+    private fun conflictOf(error: Throwable): HttpProblem? {
+        if (!storage.isConflict(error)) return null
         config.logger.info("a constraint refused a query", "error" to causesOf(error))
-        return WriteConflict(error)
+        return answerOf(WriteConflict(error))
     }
 
     private fun faultOf(
@@ -73,9 +74,10 @@ internal class Failures(
         }
 }
 
-/** The errors of a business rule and of the storage that a client may know. */
-private fun refusalOf(error: Throwable): HttpProblem? =
+/** The errors of HTTP, of a business rule and of the storage that a client may know. */
+private fun answerOf(error: Throwable): HttpProblem? =
     when (error) {
+        is HttpProblem -> error
         is MissingRow -> HttpProblem(404, error.message.orEmpty())
         is TakenValue -> InvalidInput(mapOf(error.field to listOf(error.message.orEmpty())))
         is Refusal, is WriteConflict -> HttpProblem(409, error.message.orEmpty())

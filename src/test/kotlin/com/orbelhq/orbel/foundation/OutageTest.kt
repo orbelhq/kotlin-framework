@@ -6,6 +6,7 @@ import com.orbelhq.orbel.config.ServerConfig
 import com.orbelhq.orbel.config.Timeouts
 import com.orbelhq.orbel.database.Database
 import com.orbelhq.orbel.database.Postgres
+import com.orbelhq.orbel.domain.Refusal
 import com.orbelhq.orbel.http.Response
 import com.orbelhq.orbel.log.Level
 import com.orbelhq.orbel.routing.Call
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.TestFactory
 import java.nio.file.Files
+import java.sql.Connection
 import java.sql.SQLException
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -40,6 +42,25 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+
+private const val ADD_ADA = "INSERT INTO people (id) VALUES ('ada')"
+
+private fun Connection.run(sql: String): Int = prepareStatement(sql).use { it.executeUpdate() }
+
+/** What a library throws around the error of the driver. */
+private fun <R> wrapped(work: () -> R): R =
+    try {
+        work()
+    } catch (error: SQLException) {
+        throw UnsupportedOperationException(error)
+    }
+
+private suspend fun <R> refusing(work: suspend () -> R): R =
+    try {
+        work()
+    } catch (error: SQLException) {
+        throw Refusal("Ada is here.", error)
+    }
 
 /** What a handler that fails returns, for the compiler. */
 private fun raise(error: Throwable): String = throw error
@@ -114,6 +135,19 @@ class OutageTest {
             execute("ALTER DATABASE $name SET default_transaction_read_only = ${if (writes) "off" else "on"}")
         }
 
+    /** The answers of a route that adds the same person twice, in a table of its own. */
+    private suspend fun addedTwice(
+        database: Database,
+        add: suspend (Database) -> Int,
+    ): List<Response> {
+        database.execute("DROP TABLE IF EXISTS people")
+        database.execute("CREATE TABLE people (id VARCHAR(9) PRIMARY KEY)")
+        val app = OrbelApp(config.copy(database = database.config))
+        app.routes(routes { post("/people") { handle { _: Call -> add(app.database) } } })
+        val api = app.build()
+        return List(2) { TestClient(api).post("/people", "") }.also { api.close() }
+    }
+
     /** Runs a test on an API whose open connections only read, in a database that writes again after `letWrite`. */
     private fun onceReadOnly(test: suspend (TestClient, letWrite: suspend () -> Unit) -> Unit) =
         onEach { database ->
@@ -161,16 +195,18 @@ class OutageTest {
         }
 
     @TestFactory
-    fun `answers a 409 when a constraint refuses a query of the project`() =
+    fun `answers a 409 when a constraint refuses a query of the project, or of a library that wraps its error`() =
         onEach { database ->
-            database.execute("CREATE TABLE people (id VARCHAR(9) PRIMARY KEY)")
-            val app = OrbelApp(config.copy(database = database.config))
-            val add = routes { post("/people") { handle { _: Call -> app.database.execute("INSERT INTO people (id) VALUES ('ada')") } } }
-            app.routes(add)
-            val api = app.build()
-            assertEquals(listOf(200, 409), List(2) { TestClient(api).post("/people", "").status })
+            assertEquals(listOf(200, 409), addedTwice(database) { it.execute(ADD_ADA) }.map { it.status })
+            assertEquals(409, addedTwice(database) { it.lend { connection -> wrapped { connection.run(ADD_ADA) } } }.last().status)
             assertEquals(listOf("a constraint refused a query"), journal.messages(Level.INFO).distinct())
-            api.close()
+        }
+
+    @TestFactory
+    fun `keeps the message of a refusal that has the error of a constraint as its cause`() =
+        onEach { database ->
+            val answers = addedTwice(database) { refusing { it.execute(ADD_ADA) } }
+            assertProblem(409, "Ada is here.", answers.last())
         }
 
     @Test
