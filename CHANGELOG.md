@@ -10,6 +10,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **Breaking:** in a domain in layers, the folder `http/` becomes `interfaces/`, for the layer that faces the client as DDD names it.
   `./orbel make domain --layered` writes it, and `orbelCheck` refuses a folder `http/` beside the layers. `infrastructure/http/` is free.
 
+### Fixed
+
+- With SQLite, the writes of an API pass in the order that they came. One of them could wait for seconds while others passed it, and
+  those that waited took the connections of the reads.
+
 ## [0.1.0-alpha.12] - 2026-12-26
 
 ### Fixed

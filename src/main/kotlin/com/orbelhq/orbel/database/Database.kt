@@ -7,14 +7,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.SQLException
-import java.sql.SQLTransientConnectionException
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -67,7 +64,10 @@ public class Database internal constructor(
 
     /** A thread for each connection: a query that waits for its turn holds none. */
     private val threads = Dispatchers.IO.limitedParallelism(config.maxConnections)
-    private val free = Semaphore(config.maxConnections)
+    private val connections = Turns(config.maxConnections, "Every connection to the ${nameOf(onlyReads = main != null)} is taken.")
+
+    /** Without it, the connections would fight for the only writer of SQLite, and one of them could lose for seconds. */
+    private val writes = if (dialect.hasOneWriter) Turns(1, "Another write holds the database for too long.") else null
 
     /** The rows of a query: `database.query("SELECT name FROM users WHERE id = ?", id) { it.text("name") }`. */
     public suspend fun <R> query(
@@ -76,26 +76,30 @@ public class Database internal constructor(
         read: (Row) -> R,
     ): List<R> {
         val weight = currentCoroutineContext()[Weight] ?: Weight.unbounded()
-        val rows = readable().prepared(Query(sql, parameters)) { weight.receiving { rowsOf(it.executeQuery(), weight) } }
-        return rows.map(read)
+        val place = readable()
+
+        suspend fun rows() = place.prepared(Query(sql, parameters)) { weight.receiving { rowsOf(it.executeQuery(), weight) } }
+        return (if (main == null && mayWrite(sql)) writing(::rows) else rows()).map(read)
     }
 
     /** Runs a statement, and gives how many rows it found to change. */
     public suspend fun execute(
         sql: String,
         vararg parameters: Any?,
-    ): Int = writable().prepared(Query(sql, parameters)) { it.executeUpdate() }
+    ): Int = writable().writing { prepared(Query(sql, parameters)) { it.executeUpdate() } }
 
     /** Runs an `INSERT`, and gives the `id` that the table numbered. */
     public suspend fun insert(
         sql: String,
         vararg parameters: Any?,
     ): Long =
-        writable().prepared(Query(sql, parameters), givesId = true) { statement ->
-            statement.executeUpdate()
-            statement.generatedKeys.use { keys ->
-                check(keys.next()) { "The table numbers no id." }
-                keys.getLong(1)
+        writable().writing {
+            prepared(Query(sql, parameters), givesId = true) { statement ->
+                statement.executeUpdate()
+                statement.generatedKeys.use { keys ->
+                    check(keys.next()) { "The table numbers no id." }
+                    keys.getLong(1)
+                }
             }
         }
 
@@ -107,7 +111,7 @@ public class Database internal constructor(
         if (writable().isInTransaction()) {
             work()
         } else {
-            holding { together(Held(key, it.connection, isTransaction = true), work) }
+            writing { holding { together(Held(key, it.connection, isTransaction = true), work) } }
         }
 
     /**
@@ -166,8 +170,10 @@ public class Database internal constructor(
 
     /** Runs the statements of a migration. */
     internal suspend fun script(script: String): Unit =
-        blocking { connection, running ->
-            connection.createStatement().use { statement -> running.run(statement) { dialect.run(it, script) } }
+        writing {
+            blocking { connection, running ->
+                connection.createStatement().use { statement -> running.run(statement) { dialect.run(it, script) } }
+            }
         }
 
     private suspend fun <R> prepared(
@@ -228,23 +234,14 @@ public class Database internal constructor(
     /** Gives the connection that the coroutine holds, or takes one for the time of `work`. */
     private suspend fun <R> holding(work: suspend (Held) -> R): R {
         val held = currentCoroutineContext()[key]
-        return if (held == null) inTurn { connected(work) } else work(held)
+        return if (held == null) connections.take { connected(work) } else work(held)
     }
 
-    /** What is taken is kept in a variable: a cancellation drops the result of a function that waits. */
-    private suspend fun <R> inTurn(work: suspend () -> R): R {
-        var isTaken = false
-        try {
-            withTimeoutOrNull(patience) {
-                free.acquire()
-                isTaken = true
-            }
-            if (!isTaken) throw SQLTransientConnectionException("Every connection to the ${nameOf(onlyReads = main != null)} is taken.")
-            return work()
-        } finally {
-            if (isTaken) free.release()
-        }
-    }
+    /**
+     * Runs what writes when its turn comes. The turn comes before the connection: the writes that wait leave the connections to
+     * the reads. A transaction has its turn already.
+     */
+    private suspend fun <R> writing(work: suspend () -> R): R = if (writes == null || isInTransaction()) work() else writes.take(work)
 
     private suspend fun <R> connected(work: suspend (Held) -> R): R {
         val connection = AtomicReference<Connection>()
