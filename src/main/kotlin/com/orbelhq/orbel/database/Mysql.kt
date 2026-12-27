@@ -41,10 +41,12 @@ public data object Mysql : Dialect {
         scripts: Boolean,
     ): Source {
         val times = mapOf("connectionTimeZone" to "UTC", "forceConnectionTimeZoneToSession" to "true")
+        // A library that uses the connection asks the driver for its keywords, which it would read in a table that MariaDB has not.
+        val keywords = mapOf("useInformationSchema" to "false")
         // Connector/J prefers these settings to the ones of the address, which may name the sockets of a cloud.
         val sockets = if (config.url.contains("socketFactory=", ignoreCase = true)) emptyMap() else mapOf("socketFactory" to MYSQL_SOCKETS)
         val silence = if (scripts) emptyMap() else mapOf("socketTimeout" to "${config.silence.inWholeMilliseconds}")
-        return serverSource(config.url, "mysql", times + silence + sockets + ("allowMultiQueries" to "$scripts"))
+        return serverSource(config.url, "mysql", times + keywords + silence + sockets + ("allowMultiQueries" to "$scripts"))
     }
 
     override fun quote(name: String): String = "`${name.replace("`", "``")}`"

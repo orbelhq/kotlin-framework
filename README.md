@@ -256,6 +256,25 @@ when (val changed = table.change<OrderClosed>(id) { if (it.isPaid) Changed.Refus
 }
 ```
 
+Exposed runs on the same connections, with `implementation("com.orbelhq:orbel-exposed:<version of Orbel>")`:
+
+```kotlin
+object UsersTable : Table("users") {
+    val id = long("id").autoIncrement()
+    val email = varchar("email", 255)
+    val createdAt = moment("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+private val exposed = Exposed(app)
+
+exposed.read { UsersTable.selectAll().orderBy(UsersTable.id).page(page).map(::userOf) }
+exposed.write { UsersTable.insert { it[email] = user.email; it[createdAt] = user.createdAt }[UsersTable.id] }
+exposed.transaction { orders.create(order); stock.take(product) }   // the writes of several adapters, all or none
+```
+
+`write` runs in a transaction, `read` refuses to write, and `replica` reads the replica. The tables stay those of your migrations.
+
 A migration is SQL: `./orbel make migration add_age_to_users`, then `./orbel migrate`. The API never applies one when it
 starts. Each one runs in a transaction. With `-- orbel:no-transaction` in place of its first line, it runs outside one, for a single
 statement. A migration that cannot have its table within 2 seconds fails, as the queries of this table wait behind it. Only an index

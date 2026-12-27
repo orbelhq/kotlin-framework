@@ -9,7 +9,7 @@ import java.sql.Statement
 internal class Loan(
     private val database: Database,
     private val begin: (Statement) -> Unit,
-    val undo: () -> Unit,
+    private val held: Held,
 ) {
     /** Prepares a statement that is allowed, bounds its time, and has it stop with its request. */
     fun <S : Statement> take(
@@ -19,11 +19,16 @@ internal class Loan(
         database.requireAllowed(sql)
         return prepare().also(database::limit).also(begin)
     }
+
+    /** Refuses the whole transaction. A read has nothing to undo: what comes after it goes on. */
+    fun undo() {
+        if (!database.onlyReads) held.cut()
+    }
 }
 
 /**
  * The connection of Orbel in the hands of a library, which decides through it neither when its work is stored nor when the
- * connection goes back. A rollback refuses the whole transaction, as what comes after it would otherwise be stored alone.
+ * connection goes back. The rollback of a write refuses the whole transaction, as what comes after it would otherwise be stored alone.
  */
 internal class LentConnection(
     private val real: Connection,

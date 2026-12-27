@@ -171,7 +171,7 @@ jobs:
 
       - name: No duplicated code
         run: >-
-          tools/jscpd/node_modules/.bin/jscpd src/main gradle-plugin/src/main gradle-plugin/check/src/main
+          tools/jscpd/node_modules/.bin/jscpd src/main exposed/src/main gradle-plugin/src/main gradle-plugin/check/src/main
           --min-lines 5 --min-tokens 70 --exit-code 1 --no-tips --reporters console
 
   single-commit:

@@ -52,7 +52,7 @@ database, and its connection goes back to the pool.
 - `app.replica` reads through a second `Database`, whose connections only read. It gives its queries back to the first one inside a
   transaction, or without a `DATABASE_READ_URL`.
 - `Database.lend` gives the connection to a library that speaks JDBC, behind `LentConnection`: through it, the library
-  neither stores nor closes anything itself, and its rollback refuses the whole transaction. What its driver receives counts in `Weight` until the
+  neither stores nor closes anything itself, and the rollback of a write refuses the whole transaction. What its driver receives counts in `Weight` until the
   answer is sent; that of SQLite receives nothing, so its rows are not counted.
 - `Room` keeps the connections and the bodies within a part of the memory: a process that has none left never answers again.
 - `Weight` keeps there what the requests read of the database, until their answers are sent. A driver keeps every
@@ -92,6 +92,7 @@ flat, and `orbelCheck` refuses a cycle between two of them.
 
 | What differs from the other cores              | Why                                                                                                                                                           |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `exposed/`, an artifact of its own             | Exposed is a dependency of the projects that use it, not of the core, which only lends its connection                                                        |
 | `gradle-plugin/`, with its own build           | A Gradle plugin is an artifact of its own. It lays a project out and runs `orbelCheck`; `check/` is the program that reads the sources                       |
 | The list of the domains, written by the build  | Finding them in the classes needs reflection at the start. The compiler checks the list, and nobody edits it                                                 |
 | The rules on the properties, `@Email`, `@Max`  | `@SerialInfo` annotations go in the descriptor that the compiler writes: no reflection reads them                                                             |
