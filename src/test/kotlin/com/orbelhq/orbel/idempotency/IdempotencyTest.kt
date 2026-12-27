@@ -35,9 +35,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 private const val POST = """{"title": "One"}"""
 
@@ -180,6 +183,15 @@ private object Migration {
         database.transaction { keysTable(database.dialect).split(';').filter(String::isNotBlank).forEach { database.execute(it) } }
 }
 
+/** A clock that moves by a step each time it is read. */
+private class Ticking(
+    private val step: Duration,
+) : Clock {
+    private var time = Instant.fromEpochSeconds(0)
+
+    override fun now(): Instant = time.also { time += step }
+}
+
 class IdempotencyKeysTest {
     private val journal = Journal()
     private val clock = Hand()
@@ -209,6 +221,17 @@ class IdempotencyKeysTest {
         }
 
     @Test
+    fun `keeps a key for its whole lease, whenever its second began`() =
+        waiting {
+            Database(emptyFile()).use { database ->
+                Migration.apply(database)
+                val keys = IdempotencyKeys(lazyOf(database), Config(logger = journal), Ticking(70.milliseconds))
+                val answers = (1..20).map { keys.once(callOf("$it"), 1.seconds) { Response(200) }.status }
+                assertEquals(List(20) { 200 }, answers)
+            }
+        }
+
+    @Test
     fun `answers a 409 to the request whose key another one took back`() =
         test { database, keys ->
             val late =
@@ -218,7 +241,7 @@ class IdempotencyKeysTest {
                 }
             assertEquals(200, late.status)
             clock.ahead = 1.hours
-            val expired = assertFailsWith<HttpProblem> { keys.once(callOf("b"), Duration.ZERO) { Response(200) } }
+            val expired = assertFailsWith<HttpProblem> { keys.once(callOf("b"), (-1).seconds) { Response(200) } }
             assertEquals(409 to "1", expired.kind.status to expired.headers["Retry-After"])
         }
 
