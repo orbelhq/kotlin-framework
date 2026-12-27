@@ -56,6 +56,12 @@ class PluginsTest {
     }
 
     @Test
+    fun `lists the domains before the compilation`() {
+        val compilation = projectWith("com.orbelhq.orbel").tasks.getByName("compileKotlin")
+        assertContains(compilation.taskDependencies.getDependencies(compilation).map { it.name }, "orbelDomains")
+    }
+
+    @Test
     fun `adds Orbel in the version of the plugin`() {
         val added = projectWith("com.orbelhq.orbel").configurations.getByName("implementation").dependencies
         assertContains(added.map { "${it.group}:${it.name}:${it.version}" }, "com.orbelhq:orbel:${Versions().orbel}")

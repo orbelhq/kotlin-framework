@@ -68,16 +68,17 @@ class BoundariesTest {
     }
 
     @Test
-    fun `lets bootstrap list the domains, and open no table`() {
+    fun `lets bootstrap serve the webhooks of a domain, and neither its entry nor a table`() {
         shop.writeUsers()
         shop.write("orders/domain/OrderError.kt", "class OrderError")
         shop.write(
             "bootstrap/App.kt",
-            "import shop.orders.domain.OrderError\nimport shop.users.UserService\nimport $ORBEL.foundation.OrbelApp",
-            "class SharedService\nfun createApp(): OrbelApp = OrbelApp().apply {\nchecks { database.query(\"SELECT 1\") }\n}",
+            "import shop.orders.domain.OrderError\nimport shop.users.UserService\nimport shop.users.userRoutes",
+            "class SharedService\nfun configure(app: OrbelApp) {\napp.checks { database.query(\"SELECT 1\") }\n}",
         )
         shop.assertRefused(
-            "App.kt:3" to "UserService is refused here: bootstrap/ lists the routes",
+            "App.kt:3" to "UserService is refused here: Orbel serves the entry of each domain",
+            "App.kt:4" to "userRoutes is refused here",
             "App.kt:7" to "the tables are opened here",
         )
     }

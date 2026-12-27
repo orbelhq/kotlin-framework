@@ -39,7 +39,7 @@ internal data class Route(
     val name: String = "$method $path"
 }
 
-/** The routes of a domain, that `bootstrap/Routes.kt` lists: `fun userRoutes(app: OrbelApp) = routes { ... }`. */
+/** The routes of a domain, that Orbel finds in its folder: `fun userRoutes(app: OrbelApp) = routes { ... }`. */
 public class Routes internal constructor(
     internal val list: List<Route>,
 ) {

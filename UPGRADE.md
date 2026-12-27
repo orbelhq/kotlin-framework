@@ -2,6 +2,34 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## Next version
+
+Orbel finds the domains, so `bootstrap/Routes.kt` goes. The paths of the API stay the same.
+
+1. In `bootstrap/App.kt`, `createApp` becomes `configure`, which receives the application:
+
+   ```kotlin
+   fun configure(app: OrbelApp) {
+       app.use(throttle(requests = 60, window = 1.minutes))
+   }
+   ```
+
+2. Move there the lines of `bootstrap/Routes.kt` that list no domain, such as `app.seeds(::seedUsers)` and `app.deprecate(...)`, then
+   delete that file. With a version 2, write `app.versions(2)`.
+3. Right in the folder of each domain, one file is its entry: `UserRoutes.kt` with `userRoutes(app)`, or `OrderModule.kt` with
+   `orderModule(app)`. For version 2, `userRoutesV2(app)` goes in `UserRoutesV2.kt`, or `orderModuleV2(app)` in `OrderModuleV2.kt`. The
+   build names a file to rename.
+   - A domain that only version 2 listed: its `BookRoutes.kt` becomes `BookRoutesV2.kt`, or `/v1` serves it too.
+   - A domain that version 2 did not list answers there as in version 1: give it a `UserRoutesV2.kt` without a route.
+   - A folder that `bootstrap/Routes.kt` did not list, such as a domain half written, is now public: give its entry another name.
+   - Two folders for one domain, such as `usersv2/`: move the second entry into the first folder.
+4. Routes without a version, such as a webhook, go in `PaymentWebhooks.kt`, whose `paymentWebhooks(app)` is given to `app.routes`.
+5. An entry takes `app` alone. In place of `orderRoutes(app, sessions)`, the domain asks for `app.sessions<Account>()`: it gets the same
+   sessions. `app.sessions<Account>(store)` becomes `app.sessionStore(store)` in `configure`.
+
+`Main.kt` and the tests keep `import app.bootstrap.api`: the build writes this function. The routes are now in the order of the names of
+the domains, in the OpenAPI document too.
+
 ## 0.1.0-rc.1
 
 In a domain in layers, the folder `http/` becomes `interfaces/`. A flat domain changes nothing, and the API runs as before. For each

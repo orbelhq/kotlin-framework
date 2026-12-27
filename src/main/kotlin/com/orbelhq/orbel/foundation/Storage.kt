@@ -7,6 +7,7 @@ import com.orbelhq.orbel.database.Database
 import com.orbelhq.orbel.database.Outage
 import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.idempotency.IdempotencyKeys
+import com.orbelhq.orbel.session.CachedSessions
 import com.orbelhq.orbel.session.SessionStore
 import com.orbelhq.orbel.throttle.DatabaseCounter
 import kotlinx.coroutines.CancellationException
@@ -20,14 +21,17 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Where an API keeps what it stores. Without a table nor an idempotent route, it needs no database. */
 internal class Storage(
-    private val config: Config,
+    val config: Config,
 ) {
     private val opened = lazy { Database(config.database) }
     val database: Database by opened
     private val copy = lazy { database.replica() }
     val replica: Database by copy
     val cache: Cache = Cache(Path.of(config.cachePath))
-    val stores: MutableList<SessionStore> = mutableListOf()
+
+    /** Where several machines keep their sessions, `null` for the cache of this one. */
+    var shared: SessionStore? = null
+    val sessions: SessionStore get() = shared ?: CachedSessions(cache)
 
     /** By name. They share a table: one of them checks it and prunes it. */
     val counters: MutableMap<String, DatabaseCounter> = mutableMapOf()
@@ -55,7 +59,7 @@ internal class Storage(
     /** Deletes what has expired in each place, then throws what failed: one place in trouble does not fill the others. */
     suspend fun prune(idempotent: String?) {
         val places =
-            listOf(cache::prune) + stores.map { it::prune } + listOfNotNull(counters.values.firstOrNull()?.let { it::prune }) +
+            listOf(cache::prune) + listOfNotNull(shared?.let { it::prune }, counters.values.firstOrNull()?.let { it::prune }) +
                 listOfNotNull(keys::prune.takeIf { idempotent != null })
         val failures = places.mapNotNull { failureOf(it) }
         val first = failures.firstOrNull() ?: return

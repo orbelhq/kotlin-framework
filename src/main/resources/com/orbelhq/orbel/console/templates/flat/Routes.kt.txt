@@ -5,8 +5,8 @@ import com.orbelhq.orbel.routing.Routes
 import com.orbelhq.orbel.routing.routes
 
 /**
- * The routes of the {{many}}, that `bootstrap/Routes.kt` lists in a version. Anyone may call them: before you put the
- * API online, protect those that change something with `requireSession(sessions)`.
+ * The routes of the {{many}}, that Orbel serves from version 1 on. Anyone may call them: before you put the API online,
+ * protect those that change something with `requireSession(sessions)`.
  */
 fun {{variable}}Routes(app: OrbelApp): Routes {
     val {{variables}} = {{model}}Controller({{model}}Service(app))

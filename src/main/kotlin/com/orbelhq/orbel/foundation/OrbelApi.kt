@@ -32,6 +32,7 @@ internal class Lifecycle(
     private val idempotent: String?,
     private val checks: List<suspend () -> Unit>,
 ) {
+    val config: Config = storage.config
     val access: Access? get() = storage.access
 
     /** Throws when something that the API needs does not answer. */
@@ -58,10 +59,12 @@ internal class Pipeline(
  * one in a test.
  */
 public class OrbelApi internal constructor(
-    public val config: Config,
     private val pipeline: Pipeline,
     private val lifecycle: Lifecycle,
+    /** The entries of the domains that are not served, as their version is not open: `users.userRoutesV2`. */
+    public val pending: List<String>,
 ) {
+    public val config: Config = lifecycle.config
     private val rows = shareOfTheRows()
 
     /** A server whose memory is full still answers those who ask for it. */

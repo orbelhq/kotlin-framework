@@ -27,6 +27,9 @@ internal enum class Role(
     SERVICE(knowsHttp = false),
     JOBS(Reach.HANDS_OVER, knowsHttp = false),
     MODULE(Reach.HANDS_OVER),
+
+    /** The routes without a version, that `bootstrap/` serves: `/webhooks/stripe`. */
+    WEBHOOKS(Reach.HANDS_OVER),
     MODEL(Reach.NOTHING, knowsHttp = false),
 
     /** A file of its own that knows HTTP: it opens no table, whatever its name. */
@@ -51,23 +54,27 @@ internal enum class Role(
 
     companion object {
         /** What faces the client or starts the domain: nothing inside knows it, nor does another domain. */
-        private val entry = setOf(ROUTES, CONTROLLER, RESPONSE, INTERFACES, MODULE, JOBS)
+        private val entry = setOf(ROUTES, WEBHOOKS, CONTROLLER, RESPONSE, INTERFACES, MODULE, JOBS)
 
         /** What a domain keeps for itself: another one, or a seed, calls its service. */
         val private: Set<Role> = entry + INFRASTRUCTURE + STORE
 
-        /** What the start of the API leaves to the routes and to the module of a domain. */
-        val started: Set<Role> = private - setOf(ROUTES, MODULE, JOBS) + setOf(SERVICE, PARAMS, APPLICATION)
+        /** What the start of the API leaves to each domain: Orbel serves its entry. */
+        val started: Set<Role> = private - setOf(WEBHOOKS, JOBS) + setOf(SERVICE, PARAMS, APPLICATION)
 
         /** All that a domain is for a middleware of every domain. */
         val shared: Set<Role> = entries.toSet() - setOf(ROUTES, MODULE)
 
-        private val named = listOf(ROUTES, CONTROLLER, PARAMS, RESPONSE, SERVICE, JOBS, MODULE)
+        private val named = listOf(ROUTES, CONTROLLER, PARAMS, RESPONSE, SERVICE, JOBS, MODULE, WEBHOOKS)
+
+        /** The version that an entry answers from, after its role: `UserRoutesV2`. */
+        private val version = Regex("""V\d+$""")
 
         private val refusals =
             mapOf(
                 ROUTES to setOf(MODULE, INFRASTRUCTURE, STORE),
-                CONTROLLER to setOf(ROUTES, MODULE, JOBS, INFRASTRUCTURE, STORE),
+                WEBHOOKS to setOf(MODULE, INFRASTRUCTURE, STORE),
+                CONTROLLER to setOf(ROUTES, WEBHOOKS, MODULE, JOBS, INFRASTRUCTURE, STORE),
                 PARAMS to private + SERVICE,
                 RESPONSE to private - RESPONSE + SERVICE,
                 SERVICE to entry - JOBS,
@@ -79,10 +86,10 @@ internal enum class Role(
             )
 
         /** What a class does whatever the name of its file. A client of another API still has its own `StripeResponse`. */
-        val acting: Set<Role> = setOf(ROUTES, CONTROLLER, SERVICE, MODULE)
+        val acting: Set<Role> = setOf(ROUTES, WEBHOOKS, CONTROLLER, SERVICE, MODULE)
 
         /** The role that the last word of a name says, if any: `UserService`, `userRoutes`. */
-        fun of(name: String): Role? = named.find { name.endsWith(it.suffix) }
+        fun of(name: String): Role? = named.find { name.replace(version, "").endsWith(it.suffix) }
 
         /** The roles beside which a file of the bare name is the model: `User.kt` beside `UserService.kt`. */
         fun isModel(

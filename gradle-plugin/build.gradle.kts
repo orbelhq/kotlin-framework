@@ -42,6 +42,11 @@ sourceSets.main {
     resources.srcDir(versions.map { layout.buildDirectory.dir("versions") })
 }
 
+// The cases of the domains are those of the core.
+sourceSets.test {
+    resources.srcDir("../src/test/resources")
+}
+
 gradlePlugin {
     plugins {
         create("check") {

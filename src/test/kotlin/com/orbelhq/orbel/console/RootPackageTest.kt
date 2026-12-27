@@ -11,19 +11,16 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-private const val ROUTES = """package app.bootstrap
+private const val APP = """package app.bootstrap
 
-import app.users.userRoutes
-import com.orbelhq.orbel.config.Config
+import app.users.userWebhooks
 import com.orbelhq.orbel.foundation.OrbelApp
 import kotlin.time.Instant
 
 /** The users, whose errors [app.users.userProblems] names. */
-fun api(config: Config): OrbelApp {
-    val app = OrbelApp(config)
-    app.version(1, userRoutes(app))
+fun configure(app: OrbelApp) {
+    app.routes(userWebhooks(app))
     app.database.query("app.users.created", 'a', "\"", app.users.User(1))
-    return app
 }
 """
 
@@ -50,7 +47,7 @@ class RootPackageTest {
 
     private fun writeProject() {
         write("build.gradle.kts", "// The package of every source.\ngroup = \"app\"\n")
-        write("bootstrap/Routes.kt", ROUTES)
+        write("bootstrap/App.kt", APP)
         write("src/main/kotlin/users/User.kt", USER)
     }
 
@@ -73,12 +70,12 @@ class RootPackageTest {
             writeProject()
             assertEquals(0, run("package shop"), "$errors")
             val renamed = listOf("package app." to "package shop.", "[app." to "[shop.", " app.users.User" to " shop.users.User")
-            val written = renamed.fold(ROUTES) { code, (old, new) -> code.replace(old, new) }
+            val written = renamed.fold(APP) { code, (old, new) -> code.replace(old, new) }
             val moved =
                 written
-                    .replace("import app.users.userRoutes\n", "")
-                    .replace("import kotlin", "import shop.users.userRoutes\nimport kotlin")
-            assertEquals(moved, code("bootstrap/Routes.kt"))
+                    .replace("import app.users.userWebhooks\n", "")
+                    .replace("import kotlin", "import shop.users.userWebhooks\nimport kotlin")
+            assertEquals(moved, code("bootstrap/App.kt"))
             assertEquals(USER.replace("app", "shop"), code("src/main/kotlin/users/User.kt"))
             assertEquals("// The package of every source.\ngroup = \"shop\"\n", code("build.gradle.kts"))
         }
@@ -90,7 +87,7 @@ class RootPackageTest {
             listOf("build/User.kt", ".hidden/User.kt", "examples/flat/src/main/kotlin/users/User.kt").forEach { write(it, USER) }
             write("tests/unit/Other.kt", "package other\n\nimport kotlin.test.Test\n")
             assertEquals(0, run("package com.acme.shop"), "$errors")
-            val updated = listOf("build.gradle.kts", "bootstrap/Routes.kt", "examples/flat/src/main/kotlin/users/User.kt")
+            val updated = listOf("build.gradle.kts", "bootstrap/App.kt", "examples/flat/src/main/kotlin/users/User.kt")
             val lines = (updated + "src/main/kotlin/users/User.kt").map { "Updated: $it" }
             assertEquals((lines + "Check the project: ./orbel check").joinToString("\n"), printed.last())
             assertEquals(0, run("package com.acme"), "$errors")
@@ -106,7 +103,7 @@ class RootPackageTest {
                 assertRefused(2, "\"$it\" is no name of a package: write it as com.acme.shop, without a word that Kotlin reserves.", it)
             }
             assertRefused(2, "The package kotlin is not one of your project: write yours as com.acme.shop.", "kotlin.shop")
-            val imported = "The project imports com.orbelhq.orbel.config.Config, that is not its own: the package com would hold it"
+            val imported = "The project imports com.orbelhq.orbel.foundation.OrbelApp, that is not its own: the package com would hold it"
             assertRefused(1, "$imported: nothing was written.", "com")
             assertRefused(1, "users is a domain of the project, which needs another name: nothing was written.", "users")
             assertRefused(1, "The package is app already: nothing was written.", "app")

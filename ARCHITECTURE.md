@@ -2,9 +2,11 @@
 
 ## Start
 
-`bootstrap/Routes.kt` of a project gives `api(config)`, a declaration: an `OrbelApp` with its middlewares (`use`), its
-versions (`version`), its routes without a version (`routes`), its errors (`problems`), its seeds (`seeds`) and its
-deprecated versions (`deprecate`). Nothing runs yet.
+`configure(app)`, in `bootstrap/App.kt` of a project, declares what the project adds: its middlewares (`use`), its versions
+(`versions`, `deprecate`), its routes without a version (`routes`) and its seeds (`seeds`). No source lists the domains. Before
+the compilation, the task `orbelDomains` of the Gradle plugin reads the names of the files of `src/main/kotlin/`, and writes the
+function `api(config)` in `build/generated/orbel/Api.kt`: an `OrbelApp`, `configure`, then `app.domains(...)` with the entries of
+each folder. The build fails on a name that would leave a domain out. Nothing runs yet.
 
 `app.build()` reads the whole declaration once: each path goes into the tree, the type of each argument of a handler finds
 its reader, each output its serializer. It throws one `WrongApp` with **every** mistake, or gives an `OrbelApi` that
@@ -88,6 +90,7 @@ flat, and `orbelCheck` refuses a cycle between two of them.
 | What differs from the other cores              | Why                                                                                                                                                           |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gradle-plugin/`, with its own build           | A Gradle plugin is an artifact of its own. It lays a project out and runs `orbelCheck`; `check/` is the program that reads the sources                       |
+| The list of the domains, written by the build  | Finding them in the classes needs reflection at the start. The compiler checks the list, and nobody edits it                                                 |
 | The rules on the properties, `@Email`, `@Max`  | `@SerialInfo` annotations go in the descriptor that the compiler writes: no reflection reads them                                                             |
 | `sealed interface Dialect`                     | A database is a closed list, that the compiler checks. The JDBC driver of PostgreSQL or MySQL is a line of the project                                        |
 | A line has 140 characters at most              | The limit of the official style of ktlint, whose formatter breaks a signature by itself                                                                       |
@@ -97,7 +100,7 @@ flat, and `orbelCheck` refuses a cycle between two of them.
 
 - **A middleware**: `Middleware { exchange, next -> next() }`, given to `app.use`, a group or a route. To refuse a request,
   throw an `HttpProblem`.
-- **A store of sessions**: a `SessionStore`, given to `app.sessions<Account>(store)`.
+- **A store of sessions**: a `SessionStore`, given to `app.sessionStore(store)`.
 - **A counter of requests**: a `RateCounter`, given to `throttle`, that several machines share. `app.counter(name)` is the one of the
   database.
 - **A log**: a `Logger`, in the `Config`.
@@ -132,6 +135,6 @@ What the other languages have and this version has not. Each one is a gap, not a
   a field; `handler` and `tool` in `routes --json`.
 - Background jobs: the module `Jobs`, its tables, its settings and the commands `orbel jobs`.
 - An ORM of the project beside `app.table`, on the same transaction: not proven yet.
-- `db reset`, `make seed`, and the seeds in `bootstrap/App.kt`: `bootstrap/Routes.kt` declares them.
+- `db reset`, `make seed`, and seeds without a line: `app.seeds(...)` in `bootstrap/App.kt` declares them.
 - The field `origin` and the rest of the [common format of the log](https://github.com/orbelhq/.github/blob/main/docs/architecture/LOG-FORMAT.md).
 - `orbelCheck` holds the layers and the roles of a domain, not yet the vague names and the 12 statements of a function. The complexity and the nesting of a lambda out of any function are not measured, its lines are.

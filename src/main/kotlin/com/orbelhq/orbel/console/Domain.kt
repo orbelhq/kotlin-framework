@@ -8,8 +8,7 @@ internal class Domain(
     private val fields: List<Field>,
 ) {
     /** The words that stand for the names in the templates. */
-    fun words(routes: RoutesFile): Map<String, String> =
-        mapOf("root" to routes.root, "version" to "${routes.version}") + nameWords() + codeWords() + testWords()
+    fun words(root: String): Map<String, String> = mapOf("root" to root) + nameWords() + codeWords() + testWords()
 
     private fun nameWords() =
         mapOf(

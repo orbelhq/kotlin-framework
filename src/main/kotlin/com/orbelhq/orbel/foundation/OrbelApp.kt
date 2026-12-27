@@ -12,7 +12,6 @@ import com.orbelhq.orbel.http.ProblemType
 import com.orbelhq.orbel.routing.Around
 import com.orbelhq.orbel.routing.RouterBuilder
 import com.orbelhq.orbel.routing.Routes
-import com.orbelhq.orbel.session.CachedSessions
 import com.orbelhq.orbel.session.Session
 import com.orbelhq.orbel.session.SessionStore
 import com.orbelhq.orbel.session.SessionType
@@ -28,12 +27,6 @@ public class WrongApp(
     public val mistakes: List<String>,
 ) : Exception(mistakes.joinToString("\n"))
 
-/** The routes of a version of the API. */
-private class Version(
-    val routes: List<Routes>,
-    var deprecation: Deprecation? = null,
-)
-
 /**
  * The declaration of an API: its settings, its storage, its errors and its routes. Nothing runs before [build], which
  * checks the whole.
@@ -42,13 +35,14 @@ public class OrbelApp(
     public val config: Config = Config(),
 ) {
     private val middlewares = mutableListOf<Middleware>()
-    private val versions = sortedMapOf<Int, Version>()
+    private val versions = Versions()
     private val unversioned = mutableListOf<Routes>()
     private val problems = Problems()
     private val checks = mutableListOf<suspend () -> Unit>()
     private val mistakes = mutableListOf<String>()
     private val seeds = mutableListOf<Seed>()
     private val storage = Storage(config)
+    private var hasSessions = false
 
     /** The database of `DATABASE_URL`. An API that names it does not start without it. */
     public val database: Database get() = storage.database
@@ -78,17 +72,23 @@ public class OrbelApp(
     ): Table<T, I> = Table(database, model, unique).also { mistakes += it.mistakes }
 
     /**
-     * The sessions of the API, with the class of what each one holds: `app.sessions<Account>()`. The cache keeps them,
-     * for one machine; several share a store, such as [com.orbelhq.orbel.session.DatabaseSessions].
+     * Keeps the sessions in a store that several machines share: `app.sessionStore(DatabaseSessions(app.database))`. The
+     * cache keeps them otherwise, for one machine.
      */
-    public inline fun <reified T> sessions(store: SessionStore = CachedSessions(cache)): Sessions<T> =
-        sessions(SessionType(serializer<T>(), typeOf<Session<T>>()), store)
+    public fun sessionStore(store: SessionStore) {
+        if (hasSessions) mistakes += "app.sessionStore: name the store before app.sessions, which reads it."
+        if (storage.shared != null) mistakes += "app.sessionStore: the store is named twice."
+        storage.shared = store
+    }
+
+    /** The sessions of the API, with the class of what each one holds. Each domain asks for them: `app.sessions<Account>()`. */
+    public inline fun <reified T> sessions(): Sessions<T> = sessions(SessionType(serializer<T>(), typeOf<Session<T>>()))
 
     @PublishedApi
-    internal fun <T> sessions(
-        held: SessionType<T>,
-        store: SessionStore,
-    ): Sessions<T> = Sessions(held, store, config.session).also { storage.stores += store }
+    internal fun <T> sessions(held: SessionType<T>): Sessions<T> {
+        hasSessions = true
+        return Sessions(held, storage.sessions, config.session)
+    }
 
     /**
      * Counts the requests of a limit in the database, for the instances that share it:
@@ -113,14 +113,28 @@ public class OrbelApp(
         this.middlewares += middlewares
     }
 
-    /** Serves the routes of a version under its prefix: `app.version(1, userRoutes(app), orderRoutes(app))` for `/v1`. */
+    /**
+     * Opens the versions of the domains, from 1 to `last`: `/v1` and `/v2` for `app.versions(2)`, and `/v1` alone without
+     * it. A domain that has no entry for a version answers in it as in the one before.
+     */
+    public fun versions(last: Int) {
+        versions.last = last
+    }
+
+    /**
+     * Serves each domain in every version that is open, in this order: the entry of the version, or else the last one
+     * before it. The Gradle plugin of Orbel calls it for those of the project, after `configure`.
+     */
+    public fun domains(vararg domains: Domain) {
+        versions.serve(domains.toList(), this)
+    }
+
+    /** Serves the routes of a version under its prefix, for an API without domains: `app.version(1, userRoutes(app))` for `/v1`. */
     public fun version(
         number: Int,
         vararg routes: Routes,
     ) {
-        val taken = versions.putIfAbsent(number, Version(routes.toList()))
-        if (taken != null) mistakes += "app.version: the version $number is declared twice."
-        if (number < 1) mistakes += "app.version: a version is a whole number from 1, not $number."
+        versions.name(number, routes.toList())
     }
 
     /** Serves routes without a version, such as `/webhooks/stripe`. */
@@ -135,9 +149,7 @@ public class OrbelApp(
         number: Int,
         deprecation: Deprecation,
     ) {
-        val version = versions[number]
-        if (version == null) mistakes += "app.deprecate: the version $number is not declared before."
-        version?.deprecation = deprecation
+        versions.deprecate(number, deprecation)
     }
 
     /**
@@ -187,14 +199,16 @@ public class OrbelApp(
     public fun build(): OrbelApi {
         val failures = Failures(config, problems, storage)
         val builder = RouterBuilder(storage.keys, failures::recover)
-        versions.forEach { (number, version) ->
-            version.routes.forEach { builder.add(it, "/v$number", listOfNotNull(version.deprecation)) }
+        versions.forEach { number, routes, deprecation ->
+            routes.forEach { builder.add(it, "/v$number", listOfNotNull(deprecation)) }
         }
         unversioned.forEach(builder::add)
-        val wrong = mistakes + builder.mistakes + listOfNotNull(config.database.readUrl?.let { replicaMistake(config.database.url, it) })
+        val wrong =
+            versions.mistakes() + mistakes + builder.mistakes +
+                listOfNotNull(config.database.readUrl?.let { replicaMistake(config.database.url, it) })
         if (wrong.isNotEmpty()) throw WrongApp(wrong)
         val around = Around(middlewares.toList(), failures::recover)
         val router = builder.build()
-        return OrbelApi(config, Pipeline(router, around, failures), Lifecycle(storage, router.idempotentRoute, checks))
+        return OrbelApi(Pipeline(router, around, failures), Lifecycle(storage, router.idempotentRoute, checks), versions.pending)
     }
 }

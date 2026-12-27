@@ -99,6 +99,6 @@ private fun beside(
         origin?.let { Used(Reference(name.getReferencedName(), name), it) }
     }
 
-private const val STARTED = "bootstrap/ lists the routes or the module of each domain, which build the rest."
+private const val STARTED = "Orbel serves the entry of each domain, which builds the rest. bootstrap/ gives app.routes its webhooks."
 
 private const val SHARED = "a middleware of bootstrap/ is for every domain. One of a domain goes in its folder."

@@ -14,13 +14,17 @@ class RolesTest {
     @Test
     fun `accepts a flat domain, what starts it and what fills it`() {
         shop.writeUsers()
-        shop.write("bootstrap/App.kt", "import $ORBEL.foundation.OrbelApp\nfun createApp(config: Config): OrbelApp = OrbelApp(config)")
         shop.write(
-            "bootstrap/Routes.kt",
-            "import shop.database.seeds.seedUsers\nimport shop.users.UserId\nimport shop.users.userRoutes",
-            "class Account(val id: UserId)",
-            "fun api(config: Config): OrbelApp = createApp(config).version(1, userRoutes(app)).seeds(::seedUsers)",
+            "bootstrap/App.kt",
+            "import shop.database.seeds.seedUsers\nimport shop.payments.paymentWebhooks\nimport $ORBEL.foundation.OrbelApp",
+            "fun configure(app: OrbelApp) {\napp.seeds(::seedUsers)\napp.routes(paymentWebhooks(app))\n}",
         )
+        shop.write(
+            "payments/PaymentWebhooks.kt",
+            "import $ORBEL.foundation.OrbelApp\nimport $ORBEL.routing.routes",
+            "fun paymentWebhooks(app: OrbelApp) = routes { post(\"/webhooks/payments\") { handle(PaymentService(app)::note) } }",
+        )
+        shop.write("payments/PaymentService.kt", "class PaymentService(private val app: OrbelApp)")
         shop.write(
             "database/seeds/Users.kt",
             "import shop.users.CreateUserParams\nimport shop.users.UserService",
@@ -48,6 +52,20 @@ class RolesTest {
             "UserService.kt:3" to "toResponse is refused here: a file of the role Service does not know the response",
             "UserService.kt:4" to "toResponse is refused here",
             "UserStats.kt:2" to "UserController is refused here: only the entry of a domain knows its controller.",
+        )
+    }
+
+    @Test
+    fun `reads the role of an entry whose name says its version`() {
+        shop.writeUsers()
+        shop.write("users/UserRoutesV2.kt", "import $ORBEL.data.Table\nfun userRoutesV2(app: OrbelApp) = routes { }")
+        shop.write("users/UserService.kt", "class UserService {\nval a = userRoutesV2(app)\n}")
+        shop.write("users/UserWebhooks.kt", "fun userWebhooks(app: OrbelApp) = routes { }")
+        shop.write("users/UserController.kt", "class UserController {\nval a = userWebhooks(app)\n}")
+        shop.assertRefused(
+            "UserController.kt:3" to "userWebhooks is refused here: a file of the role Controller does not know the webhooks",
+            "UserRoutesV2.kt:2" to "data.Table is refused here",
+            "UserService.kt:3" to "userRoutesV2 is refused here: a file of the role Service does not know the routes",
         )
     }
 

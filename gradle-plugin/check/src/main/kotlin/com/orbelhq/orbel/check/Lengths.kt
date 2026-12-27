@@ -18,9 +18,9 @@ private const val MOST_LINES_OF_FILE = 300
 private const val ROUTING = "com.orbelhq.orbel.routing"
 
 /**
- * A function has 20 lines at most, without its blank lines and its comments. The lines of a list do not count, as cutting
- * one hides it: the routes of a domain, and the domains of a version. A handler written inside counts as a function, and
- * so does the code that is in none: an `init`, a getter, a lambda that a property holds.
+ * A function has 20 lines at most, without its blank lines and its comments. The routes of a domain do not count, as
+ * cutting their list hides it. A handler written inside counts as a function, and so does the code that is in none: an
+ * `init`, a getter, a lambda that a property holds.
  */
 internal val lengths =
     Rule { source ->
@@ -59,17 +59,11 @@ private fun routesOf(inside: PsiElement): List<KtExpression> {
     return if (isOrbel) calls(inside, "routes").mapNotNull(::lambdaOf) else emptyList()
 }
 
-/** The domains of a version, each on its line: one that holds code is no list. */
-private fun domainsOf(inside: PsiElement): List<PsiElement> =
-    calls(inside, "version")
-        .mapNotNull { it.valueArgumentList }
-        .filter { PsiTreeUtil.findChildOfType(it, KtLambdaExpression::class.java) == null }
-
 private fun linesOf(
     source: Source,
     body: PsiElement,
 ): Int {
-    val lists = routesOf(body) + domainsOf(body)
+    val lists = routesOf(body)
     val leaves = PsiTreeUtil.collectElements(body) { it.firstChild == null && it.text.isNotBlank() && !isComment(it) }
     val counted = leaves.filter { leaf -> lists.none { PsiTreeUtil.isAncestor(it, leaf, false) } }
     val lines = counted.flatMap { listOf(it.textRange.startOffset, it.textRange.endOffset) }.map(source::lineOf).toSet()

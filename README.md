@@ -27,6 +27,7 @@ PHP, Go, Node.js, Rust and Kotlin, and keeps the idioms of each language: here c
 
 - [Start](#start)
 - [A route](#a-route)
+- [Domains and versions](#domains-and-versions)
 - [Input](#input)
 - [Answers](#answers)
 - [Errors](#errors)
@@ -62,7 +63,7 @@ The API answers on http://localhost:8000, and `/openapi.json` describes it. `./o
 
 ## A route
 
-A domain declares its routes in one function, and `bootstrap/Routes.kt` lists the domains of each version:
+A domain declares its routes in one function, that Orbel finds by the name of its file, `src/main/kotlin/users/UserRoutes.kt`:
 
 ```kotlin
 fun userRoutes(app: OrbelApp): Routes {
@@ -78,8 +79,6 @@ fun userRoutes(app: OrbelApp): Routes {
         }
     }
 }
-
-fun api(config: Config): OrbelApp = OrbelApp(config).apply { version(1, userRoutes(this)) }
 ```
 
 `handle` takes a `suspend` function of three arguments at most, and the **type** of each one says what it reads:
@@ -100,8 +99,31 @@ In the block of a route: `summary`, `maxBody`, `requireSession(sessions)`, `prec
 `idempotent()`, `cache(1.hours)`, `header(name, description)`, `use(middleware)`. `group("/admin") { ... }` shares some of them
 between routes.
 
-`/v1/users` is also `/users` with `Accept-Version: 1`, and `app.deprecate(1, Deprecation(since, sunset, link))` announces the
-end of a version.
+## Domains and versions
+
+A folder of `src/main/kotlin/` is a domain, and nothing lists it. Orbel serves its **entry**, a file right in the folder, whose
+function has the name of the file: `UserRoutes.kt` declares `userRoutes(app)`, and `OrderModule.kt` declares `orderModule(app)` for
+a domain in layers. When both are there, the module answers.
+
+`bootstrap/App.kt` holds what the project adds, and runs before the domains:
+
+```kotlin
+fun configure(app: OrbelApp) {
+    app.use(throttle(requests = 60, window = 1.minutes))
+    app.versions(2)
+    app.deprecate(1, Deprecation(since, sunset, link))
+    app.routes(paymentWebhooks(app))
+    app.seeds(::seedUsers)
+}
+```
+
+- `app.versions(2)` serves `/v1` and `/v2`; without it, there is `/v1` alone. `UserRoutesV2.kt`, with `userRoutesV2(app)`, answers
+  from version 2 on. A domain without one answers in `/v2` as in `/v1`. While version 2 is not open, `./orbel routes` names what waits.
+- `app.deprecate` announces the end of a version. `/v1/users` is also `/users` with `Accept-Version: 1`.
+- Routes without a version, such as `/webhooks/stripe`, are in `PaymentWebhooks.kt`, and `app.routes` serves them.
+- The build refuses what would be left out without a word: two entries of one kind for one version, a version written `V1` or `V02`, and
+  a controller in a domain without an entry.
+- Two entries of a domain declare its errors once: `app.problems` stays in that of version 1.
 
 ## Input
 
@@ -301,7 +323,8 @@ val session = sessions.start("${user.id.value}", Account(user.id))   // session.
 `requireSession(sessions)` on a route or a group answers `401` without `Authorization: Bearer <token>`, and the handler takes
 `Session<Account>`. Only the hash of a token is stored. `rotate` when the rights change, `end` to sign out, `endAll(account)` when
 a password changes. `SESSION_COOKIE=true` accepts a cookie too, with `X-CSRF-Token` on what changes something.
-`DatabaseSessions(app.database)` shares them between machines.
+Each domain that needs the sessions asks for them: they are the same. `app.sessionStore(DatabaseSessions(app.database))` in
+`bootstrap/App.kt` shares them between machines.
 
 ## Middlewares
 

@@ -9,7 +9,7 @@ import {{root}}.bootstrap.api
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-private const val PATH = "/v{{version}}/{{path}}"
+private const val PATH = "/v1/{{path}}"
 
 private const val FIRST =
     """

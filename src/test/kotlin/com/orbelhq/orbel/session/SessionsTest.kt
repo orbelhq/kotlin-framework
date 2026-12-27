@@ -4,6 +4,7 @@ import com.orbelhq.orbel.cache.Cache
 import com.orbelhq.orbel.config.Config
 import com.orbelhq.orbel.config.SessionConfig
 import com.orbelhq.orbel.foundation.OrbelApp
+import com.orbelhq.orbel.foundation.WrongApp
 import com.orbelhq.orbel.http.HttpProblem
 import com.orbelhq.orbel.routing.routes
 import com.orbelhq.orbel.testing.Hand
@@ -16,6 +17,7 @@ import com.orbelhq.orbel.testing.waiting
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.TestFactory
 import java.nio.file.Files
+import kotlin.io.path.listDirectoryEntries
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,7 +35,8 @@ data class Account(
 
 class SessionsTest {
     private val folder = Files.createTempDirectory("orbel")
-    private val app = OrbelApp(Config(cachePath = "$folder", logger = Journal(), session = SessionConfig(cookie = true)))
+    private val config = Config(cachePath = "$folder", logger = Journal(), session = SessionConfig(cookie = true))
+    private val app = OrbelApp(config)
     private val sessions = app.sessions<Account>()
     private val ada = Account("Ada")
     private val client =
@@ -103,6 +106,30 @@ class SessionsTest {
             assertFailsWith<HttpProblem> { sessions.rotate(session) }
         }
 
+    private fun sessionsIn(store: SessionStore) = OrbelApp(config).apply { sessionStore(store) }.sessions<Account>()
+
+    @Test
+    fun `refuses a second store, and one that comes after the sessions`() {
+        val twice = OrbelApp(config)
+        repeat(2) { twice.sessionStore(CachedSessions(Cache(folder))) }
+        assertEquals("app.sessionStore: the store is named twice.", assertFailsWith<WrongApp> { twice.build() }.message)
+        app.sessionStore(CachedSessions(Cache(folder)))
+        val message = "app.sessionStore: name the store before app.sessions, which reads it."
+        assertEquals(message, assertFailsWith<WrongApp> { app.build() }.message)
+    }
+
+    @Test
+    fun `removes the expired sessions of a store of its own`() =
+        waiting {
+            val clock = Hand()
+            val kept = Files.createTempDirectory("sessions")
+            val app = OrbelApp(config).apply { sessionStore(CachedSessions(Cache(kept, clock))) }
+            app.sessions<Account>().start("7", ada)
+            clock.ahead = 9_000.hours
+            app.build().prune()
+            assertEquals(emptyList(), kept.listDirectoryEntries())
+        }
+
     @Test
     fun `gives a 401 when another request takes the token during a rotation`() =
         waiting {
@@ -111,7 +138,7 @@ class SessionsTest {
                 object : SessionStore by kept {
                     override suspend fun delete(key: String) = kept.delete(key).let { false }
                 }
-            val slow = app.sessions<Account>(raced)
+            val slow = sessionsIn(raced)
             val session = slow.start("7", ada)
             assertEquals(401, assertFailsWith<HttpProblem> { slow.rotate(session) }.kind.status)
         }
@@ -125,7 +152,7 @@ class SessionsTest {
                     override suspend fun delete(key: String): Boolean = error("down")
                 }
             val session = sessions.start("7", ada)
-            assertFailsWith<IllegalStateException> { app.sessions<Account>(failing).rotate(session) }
+            assertFailsWith<IllegalStateException> { sessionsIn(failing).rotate(session) }
             assertEquals(ada, sessions.find(session.token)?.values)
         }
 
