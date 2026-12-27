@@ -15,6 +15,7 @@ import com.orbelhq.orbel.testing.Journal
 import com.orbelhq.orbel.testing.TestClient
 import com.orbelhq.orbel.testing.apiOf
 import com.orbelhq.orbel.testing.assertProblem
+import com.orbelhq.orbel.testing.emptyFile
 import com.orbelhq.orbel.testing.onEach
 import com.orbelhq.orbel.testing.waiting
 import com.orbelhq.orbel.throttle.throttle
@@ -244,11 +245,18 @@ class OutageTest {
     @Test
     fun `removes what has expired in each place, even when one fails`() =
         waiting {
-            val stores = listOf("a", "b").map { BrokenStore(IllegalStateException(it)) }
-            val app = OrbelApp(config)
-            stores.forEach { app.sessions<String>(it) }
+            val store = BrokenStore(IllegalStateException("a"))
+            val app = OrbelApp(config.copy(database = emptyFile()))
+            app.sessionStore(store)
+            app.counter("without its table")
             val error = assertFailsWith<IllegalStateException> { app.build().prune() }
-            assertEquals(listOf("a", "b"), listOf(error.message, error.suppressed.single().message))
-            assertEquals(listOf(1, 1), stores.map { it.prunes })
+            assertEquals("a" to 1, error.message to store.prunes)
+            assertContains(
+                error.suppressed
+                    .single()
+                    .message
+                    .orEmpty(),
+                "counters",
+            )
         }
 }

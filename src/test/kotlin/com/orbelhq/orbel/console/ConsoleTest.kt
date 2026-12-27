@@ -2,6 +2,8 @@ package com.orbelhq.orbel.console
 
 import com.orbelhq.orbel.config.Config
 import com.orbelhq.orbel.config.DatabaseConfig
+import com.orbelhq.orbel.foundation.Domain
+import com.orbelhq.orbel.foundation.Entry
 import com.orbelhq.orbel.foundation.OrbelApp
 import com.orbelhq.orbel.routing.Call
 import com.orbelhq.orbel.routing.CreatePost
@@ -19,7 +21,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonArray
 import java.nio.file.Files
-import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -27,18 +28,6 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-
-private const val ROUTES = """package shop.bootstrap
-
-import com.orbelhq.orbel.config.Config
-import com.orbelhq.orbel.foundation.OrbelApp
-
-fun api(config: Config): OrbelApp {
-    val app = createApp(config)
-    app.version(1)
-    return app
-}
-"""
 
 class ConsoleTest {
     private val root = Files.createTempDirectory("orbel").toRealPath()
@@ -120,7 +109,17 @@ class ConsoleTest {
             val described = json("routes").at("routes")
             assertEquals(listOf("2", "2", "null"), described.jsonArray.map { "${it.at("version")}" })
             assertEquals("""["id","title"]""", "${described.at("1.input.required")}")
+            assertEquals("[]", "${json("routes").at("pending")}")
             assertEquals("""["id","-id"]""", "${described.at("0.input.properties.sort.enum")}")
+        }
+
+    @Test
+    fun `names an entry whose version is not open`() =
+        waiting {
+            declare = { domains(Domain(Entry(2, "users.userRoutesV2") { routes {} })) }
+            assertEquals(0, run("routes"))
+            assertEquals("METHOD  PATH  SUMMARY\nNot served, as its version is not open: users.userRoutesV2", printed.last())
+            assertEquals("[\"users.userRoutesV2\"]", "${json("routes").at("pending")}")
         }
 
     @Test
@@ -192,22 +191,16 @@ class ConsoleTest {
             assertEquals("The check failed.", printed.last())
         }
 
-    private fun writeRoutes() {
-        root.resolve("bootstrap").createDirectories()
-        root.resolve(ROUTES_FILE).writeText(ROUTES)
-    }
+    private fun nameProject() = root.resolve("build.gradle.kts").writeText("group = \"shop\"\n")
 
     @Test
-    fun `writes a domain, and lists it in the last version`() =
+    fun `writes a domain in a folder of its own`() =
         waiting {
-            writeRoutes()
+            nameProject()
             val written = json("make resource OrderLine name:string in_stock:boolean sold_at:datetime code:uuid")
             assertEquals("\"Create its table: ./orbel migrate\"", "${written.at("next")}")
-            assertEquals(9, written.at("files").jsonArray.size)
+            assertEquals(8, written.at("files").jsonArray.size)
             assertEquals(0, run("make domain Buddy email:email --layered"), "$errors")
-            val routes = root.resolve(ROUTES_FILE).readText()
-            assertContains(routes, "    app.version(\n        1,\n        orderLineRoutes(app),\n        buddyModule(app),\n    )\n")
-            assertContains(routes, "import com.orbelhq.orbel.foundation.OrbelApp\nimport shop.buddies.buddyModule\n")
             val params = root.resolve("src/main/kotlin/orderlines/OrderLineParams.kt").readText()
             assertContains(params, "val inStock: Boolean? = null,")
             assertContains(params, "serialization.Serializable\nimport kotlin.time.Instant\nimport kotlin.uuid.Uuid\n\n/** What")
@@ -220,7 +213,7 @@ class ConsoleTest {
     @Test
     fun `leaves a domain that exists as it is`() =
         waiting {
-            writeRoutes()
+            nameProject()
             assertEquals(0, run("make resource OrderLine name:string"))
             assertRefused(
                 1,
@@ -254,25 +247,4 @@ class ConsoleTest {
             assertRefused(2, version, "make domain Box version:integer --layered")
             assertEquals(false, root.resolve("src").exists())
         }
-
-    @Test
-    fun `refuses a list of routes that it cannot read`() {
-        assertContains(assertFailsWith<IllegalStateException> { RoutesFile("fun api() {}") }.message.orEmpty(), "package app.bootstrap")
-        listOf("", "app.version(1)\n    app.version(NEXT, users(app))").forEach { calls ->
-            val unread = ROUTES.replace("app.version(1)", calls)
-            assertContains(
-                assertFailsWith<IllegalStateException> { RoutesFile(unread) }.message.orEmpty(),
-                "app.version(1, userRoutes(app))",
-            )
-        }
-    }
-
-    @Test
-    fun `adds a domain to the version that has the highest number, on one line or not`() {
-        val written = "app.version(2, users(app, sessions), orders(app))\n    app.version(\n        1,\n        users(app),\n    )"
-        val file = RoutesFile(ROUTES.replace("app.version(1)", written))
-        assertEquals(2, file.version)
-        val lines = listOf("2", "users(app, sessions)", "orders(app)", "books(app)").joinToString("") { "        $it,\n" }
-        assertContains(file.with("books", "books"), "    app.version(\n$lines    )\n    app.version(\n        1,\n")
-    }
 }

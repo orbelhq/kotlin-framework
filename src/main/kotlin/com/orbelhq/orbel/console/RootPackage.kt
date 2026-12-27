@@ -61,12 +61,18 @@ private class Source(
     val isRepeated: Boolean = "/${name.substringBeforeLast('/', "")}".endsWith("/${home.replace('.', '/')}")
 }
 
+/** The package that all the sources of the project share. */
+internal fun groupOf(root: Path): String = groupIn(root.resolve(BUILD_FILE).readText()).groupValues[1]
+
+private fun groupIn(build: String): MatchResult =
+    groupLine.find(build) ?: error("$BUILD_FILE has no line group = \"app\": nothing was written.")
+
 private fun rename(
     root: Path,
     name: String,
 ): Output {
     val build = root.resolve(BUILD_FILE).readText()
-    val group = groupLine.find(build) ?: error("$BUILD_FILE has no line group = \"app\": nothing was written.")
+    val group = groupIn(build)
     val renaming = Renaming(group.groupValues[1], name, sourcesOf(root))
     renaming.refusal()?.let { error("$it: nothing was written.") }
     val changed = mapOf(Path.of(BUILD_FILE) to build.replaceRange(group.range, "group = \"$name\"")) + renaming.changed()

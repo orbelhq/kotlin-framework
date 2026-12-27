@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import {{root}}.bootstrap.api
 import {{root}}.{{folder}}.interfaces.{{model}}Response
 
-private const val PATH = "/v{{version}}/{{path}}"
+private const val PATH = "/v1/{{path}}"
 
 private const val FIRST =
     """

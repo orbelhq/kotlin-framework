@@ -208,8 +208,6 @@ class CheckerTest {
     fun `counts the lines of a function, without those of its routes`() {
         val lines = (1..21).joinToString("\n") { "    get(\"/$it\")\n\n    // a comment\n" }
         write("Routes.kt", "package shop\nimport com.orbelhq.orbel.routing.routes\nfun list() = routes {\n$lines}")
-        val domains = (1..21).joinToString("\n") { "    users$it(app)," }
-        write("Api.kt", "package shop\nfun api() {\napp.version(\n1,\n$domains\n)\n}")
         write("Service.kt", "package shop\nfun work() {\n$lines}")
         write(
             "Handler.kt",

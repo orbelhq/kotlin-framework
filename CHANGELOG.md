@@ -5,6 +5,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Orbel finds the domains of a project: each folder of `src/main/kotlin/` is served by its `OrderModule.kt` or its `UserRoutes.kt`, and
+  no source lists it. `UserRoutesV2.kt` answers from version 2 on, once `app.versions(2)` opens it. The build refuses a file that would
+  be left out, and `orbel routes` names the entries whose version is not open, in `pending` with `--json`.
+- `UserWebhooks.kt` holds the routes of a domain without a version, that `bootstrap/App.kt` gives to `app.routes`.
+- `app.sessionStore(store)` says where the sessions are, once for every domain.
+
+### Changed
+
+- **Breaking:** `bootstrap/Routes.kt` goes, and the build writes `api`. `createApp(config)` of `bootstrap/App.kt` becomes
+  `configure(app)`. `UPGRADE.md` says how.
+- **Breaking:** the function of an entry has the name of its file and takes the application alone: `userRoutes(app)`.
+- **Breaking:** `app.sessions<Account>()` takes no store: `app.sessionStore(store)` names it.
+- `orbel make resource` and `make domain` write a domain that is served at once, in every version, and change no other file.
+- `orbelCheck` refuses the entry of a domain in `bootstrap/`. It counts the lines of the arguments of `app.version(...)`, which has no
+  long list any more.
+
 ## [0.1.0-rc.1] - 2026-12-27
 
 ### Changed

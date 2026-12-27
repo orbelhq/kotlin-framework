@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -68,7 +67,7 @@ private suspend fun openApi(call: Call): Output {
 }
 
 private suspend fun routes(call: Call): Output {
-    val routes = call.workspace.onApi { it.describeRoutes() }
+    val (routes, pending) = call.workspace.onApi { it.describeRoutes() to it.pending }
     val columns = listOf("method", "path", "summary")
     val rows =
         routes.map { route ->
@@ -78,5 +77,7 @@ private suspend fun routes(call: Call): Output {
                     .jsonPrimitive.content
             }
         }
-    return Output(tableOf(listOf(columns.map(String::uppercase)) + rows), "routes" to routes.jsonArray)
+    val table = tableOf(listOf(columns.map(String::uppercase)) + rows)
+    val lines = listOf(table) + pending.map { "Not served, as its version is not open: $it" }
+    return Output(lines.joinToString("\n"), "routes" to routes, "pending" to jsonOf(pending.map(::JsonPrimitive)))
 }

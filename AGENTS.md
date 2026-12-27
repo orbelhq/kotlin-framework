@@ -38,8 +38,8 @@ databases are emptied: never name one that holds anything.
 | Covered lines                                                    | 100 %     | Kover                          |
 
 - The parameters of the constructor of a `data class` do not count: they are data.
-- The lines of a list of `routes { }` and the domains of `app.version(...)` do not count: they declare, and decide nothing. A
-  handler written inside counts as a function. Never split a list to fit.
+- The lines of a list of `routes { }` do not count: they declare, and decide nothing. A handler written inside counts as a
+  function. Never split a list to fit.
 - The limits hold for the tests too.
 
 ## Never
@@ -79,7 +79,7 @@ databases are emptied: never name one that holds anything.
 | `testing`     | The client of the tests                                                                            |
 | `console`     | The command `orbel` of a project, and the templates of its domains                                 |
 
-- `gradle-plugin/` lays a project out and defines `orbelCheck`; `gradle-plugin/check/` is the program behind `rulesCheck`.
+- `gradle-plugin/` lays a project out, writes the list of its domains and defines `orbelCheck`; `gradle-plugin/check/` is the program behind `rulesCheck`.
 - Netty, Hikari and JDBC never show in a public signature.
 - `public` is what a project uses: `explicitApi()` asks for the word. An exported name cannot change in a minor release.
 - A runtime dependency needs a reason that the pull request states.

@@ -38,17 +38,16 @@ private fun make(
         throw WrongUsage("A domain in layers has a version, for its ETag: give the field \"version\" another name.")
     }
     val domain = Domain(given, fields)
-    val routes = RoutesFile.read(workspace.root)
     val names = domain.names
-    val files = form.render(domain.words(routes)) + (ROUTES_FILE to routes.with(names.folder, "${names.variable}${form.entry}"))
-    val present = (files.keys - ROUTES_FILE).find { workspace.root.resolve(it).exists() }
+    val files = form.render(domain.words(groupOf(workspace.root)))
+    val present = files.keys.find { workspace.root.resolve(it).exists() }
     check(present == null) { "$present exists already: nothing was written." }
     val dialect = Dialect.of(workspace.config.database.url)
     val table = domain.table(dialect, if (form == flat) numbered(dialect) else versioned)
     val migration = Migrations(workspace.config.database, workspace.migrations).write("create_${names.table}", table)
     files.forEach { (path, code) -> write(workspace.root.resolve(path), code) }
-    val created = files.keys - ROUTES_FILE + workspace.root.relativize(migration).joinToString("/")
-    return Written(created.toList(), listOf(ROUTES_FILE), MIGRATE_NEXT).output()
+    val created = files.keys + workspace.root.relativize(migration).joinToString("/")
+    return Written(created.toList(), next = MIGRATE_NEXT).output()
 }
 
 private fun numbered(dialect: Dialect) = listOf("id ${dialect.idType()}")

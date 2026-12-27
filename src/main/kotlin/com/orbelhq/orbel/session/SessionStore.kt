@@ -48,7 +48,7 @@ public class CachedSessions(
 
 /**
  * Keeps the sessions in the database of the API, for the machines that share it:
- * `app.sessions<Account>(DatabaseSessions(app.database))`. Its table is one of your migrations, the same for each
+ * `app.sessionStore(DatabaseSessions(app.database))`. Its table is one of your migrations, the same for each
  * database:
  *
  * ```sql

@@ -28,6 +28,7 @@ internal class Domains(
                         Role.ROUTES,
                         Role.SERVICE,
                         Role.MODULE,
+                        Role.WEBHOOKS,
                     )
             }.keys
             .mapNotNull { it.place.firstOrNull() }

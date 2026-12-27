@@ -3,8 +3,6 @@ package com.orbelhq.orbel.console
 /** The files of a domain: the template of each one, and its path from the root of the project. */
 internal class Form(
     private val folder: String,
-    /** The function that `bootstrap/Routes.kt` calls. */
-    val entry: String,
     private val files: Map<String, String>,
 ) {
     /** The code of the domain, by path. */
@@ -22,7 +20,6 @@ private const val TESTS = "tests/feature/{{folder}}"
 internal val flat =
     Form(
         "flat",
-        "Routes",
         listOf("Service", "Params", "Response", "Controller", "Routes").associateWith { "$DOMAIN/{{model}}$it.kt" } +
             mapOf("Model" to "$DOMAIN/{{model}}.kt", "Test" to "$TESTS/{{model}}Test.kt"),
     )
@@ -31,7 +28,6 @@ internal val flat =
 internal val layered =
     Form(
         "layered",
-        "Module",
         mapOf(
             "Model" to "$DOMAIN/domain/{{model}}.kt",
             "Errors" to "$DOMAIN/domain/{{model}}Errors.kt",

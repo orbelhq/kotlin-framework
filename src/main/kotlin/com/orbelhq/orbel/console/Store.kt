@@ -66,7 +66,7 @@ private suspend fun seed(call: Call): Output {
     val app = call.workspace.app()
     val counts = app.database.use { app.seed() }
     val text = counts.entries.joinToString("\n") { (name, count) -> "Seeded $name: $count rows" }
-    val none = "Nothing to seed: add a seed with app.seeds(...) in bootstrap/Routes.kt."
+    val none = "Nothing to seed: add a seed with app.seeds(...) in bootstrap/App.kt."
     return Output(text.ifEmpty { none }, "seeded" to JsonObject(counts.mapValues { JsonPrimitive(it.value) }))
 }
 

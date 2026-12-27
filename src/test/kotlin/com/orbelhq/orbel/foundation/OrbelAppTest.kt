@@ -149,7 +149,7 @@ class OrbelAppTest {
             listOf(
                 "app.version: a version is a whole number from 1, not 0.",
                 "app.version: the version 1 is declared twice.",
-                "app.deprecate: the version 2 is not declared before.",
+                "app.deprecate: the version 2 is not open.",
                 "app.routes: Orbel answers /health itself.",
                 "app.problems: RuntimeException is too broad, name the errors of a domain.",
                 "app.problems: OrderError is declared twice.",
