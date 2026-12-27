@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Orbel for Kotlin has only pre-releases, `0.1.0-alpha.*`: the last one alone gets fixes. It is not ready for production.
+Orbel for Kotlin has only pre-releases, now `0.1.0-rc.*`: the last one alone gets fixes. It is not ready for production.
 
 ## Reporting a vulnerability
 

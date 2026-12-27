@@ -118,7 +118,7 @@ adds one of them starts by showing what changed in its reason.
 | An ORM, relations, lazy loading                    | A read that hides queries is slow without a sign of it. A join is written in SQL, with `database.query`                                                                  |
 | A container that builds the objects                | `UserRoutes.kt`, or `OrderModule.kt`, calls the constructors: the compiler says what is missing, and a reader sees what depends on what                                  |
 | Annotations that declare a route                   | They need a scan of the classes at run time. A route is a value, which the compiler checks                                                                               |
-| A bus of events, an outbox, a queue                | A use case calls another one. Work that must survive a crash belongs to a queue that the project chooses, behind a port                                                  |
+| A bus of events, an outbox                         | A use case calls another one. Work that must survive a crash is a [background job](#not-yet): until then, a queue behind a port                                          |
 | HTML views                                         | An API answers JSON: a page belongs to the application that calls it                                                                                                     |
 | TLS and HTTP/2 in the server                       | The proxy in front of the API speaks both                                                                                                                                |
 
@@ -130,4 +130,8 @@ What the other languages have and this version has not. Each one is a gap, not a
 - Forms and files (`multipart/form-data`): another type than JSON answers `415`.
 - The commands `make api`, `version new`, `version deprecate`, `ai install`, `mcp`, `up`, `down` and `logs`; the type `date` of
   a field; `handler` and `tool` in `routes --json`.
+- Background jobs: the module `Jobs`, its tables, its settings and the commands `orbel jobs`.
+- An ORM of the project beside `app.table`, on the same transaction: not proven yet.
+- `db reset`, `make seed`, and the seeds in `bootstrap/App.kt`: `bootstrap/Routes.kt` declares them.
+- The field `origin` and the rest of the [common format of the log](https://github.com/orbelhq/.github/blob/main/docs/architecture/LOG-FORMAT.md).
 - `orbelCheck` holds the layers and the roles of a domain, not yet the vague names and the 12 statements of a function. The complexity and the nesting of a lambda out of any function are not measured, its lines are.

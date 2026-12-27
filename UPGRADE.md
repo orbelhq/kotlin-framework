@@ -2,6 +2,17 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## 0.1.0-rc.1
+
+In a domain in layers, the folder `http/` becomes `interfaces/`. A flat domain changes nothing, and the API runs as before. For each
+domain in layers, here `orders`:
+
+1. `git mv src/main/kotlin/orders/http src/main/kotlin/orders/interfaces`
+2. In the sources and the tests, `orders.http` becomes `orders.interfaces`, in the lines `package` and `import`.
+3. `./gradlew ktlintFormat` puts the imports in order, and `./orbel check` names the folder that is left.
+
+`infrastructure/http/`, for the client of another API, keeps its name.
+
 ## 0.1.0-alpha.12
 
 `./orbel check` refuses more code; the API runs as before. Where it now says no:
