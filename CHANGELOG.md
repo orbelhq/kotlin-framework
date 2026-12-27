@@ -14,6 +14,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - With SQLite, the writes of an API pass in the order that they came. One of them could wait for seconds while others passed it, and
   those that waited took the connections of the reads.
+- An `Idempotency-Key` is kept for its whole lease. It lost up to a second, so with a lease of one second, the shortest, the first
+  request could answer `409`.
 
 ## [0.1.0-alpha.12] - 2026-12-26
 

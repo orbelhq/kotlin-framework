@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import java.sql.SQLException
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Instant
 
 /** What a row holds of a request that came before. */
 private data class Found(
@@ -87,7 +88,7 @@ internal class IdempotencyKeys(
     ): HttpProblem? =
         when {
             found.fingerprint != attempt.fingerprint -> HttpProblem(422, "This Idempotency-Key came with another request: send a new one.")
-            found.response.isEmpty() -> stillRuns(found.expiresAt - now())
+            found.response.isEmpty() -> stillRuns(found.expiresAt - secondAfter(clock.now()))
             else -> null
         }
 
@@ -127,7 +128,7 @@ internal class IdempotencyKeys(
         database.execute("DELETE FROM idempotency_keys WHERE id = ? AND expires_at <= ?", attempt.id, now())
         val columns = "id, fingerprint, owner, response, expires_at"
         val sql = "INSERT INTO idempotency_keys ($columns) VALUES (?, ?, ?, '', ?) ${database.dialect.keepsExisting}"
-        database.execute(sql, attempt.id, attempt.fingerprint, attempt.owner, now() + lease.inWholeSeconds)
+        database.execute(sql, attempt.id, attempt.fingerprint, attempt.owner, secondAfter(clock.now() + lease))
         return find(attempt)
     }
 
@@ -165,6 +166,9 @@ internal class IdempotencyKeys(
 }
 
 private const val SERVER_ERROR = 500
+
+/** The first whole second that is not before a time: rounded down, the end of a lease would cut it short. */
+private fun secondAfter(time: Instant): Long = if (time.nanosecondsOfSecond == 0) time.epochSeconds else time.epochSeconds + 1
 
 /** For what is left of the lease of the request that runs, in seconds. */
 private fun stillRuns(left: Long) =
