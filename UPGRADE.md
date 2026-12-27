@@ -30,6 +30,13 @@ Orbel finds the domains, so `bootstrap/Routes.kt` goes. The paths of the API sta
 `Main.kt` and the tests keep `import app.bootstrap.api`: the build writes this function. The routes are now in the order of the names of
 the domains, in the OpenAPI document too.
 
+With SQLite, a moment is now stored with three digits after its second, which the rows of before have only when they are not zeros. For
+each column of moments, here `created_at` of `users`, a migration changes them. Until then, a search for one exact moment does not find those rows:
+
+```sql
+UPDATE users SET created_at = replace(created_at, 'Z', '.000Z') WHERE created_at LIKE '%Z' AND created_at NOT LIKE '%.%';
+```
+
 ## 0.1.0-rc.1
 
 In a domain in layers, the folder `http/` becomes `interfaces/`. A flat domain changes nothing, and the API runs as before. For each

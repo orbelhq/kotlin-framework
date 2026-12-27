@@ -33,6 +33,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With SQLite, a moment on a whole second sorts before the rest of this second. It is stored with its three digits, `20:00:00.000Z`:
+  `UPGRADE.md` says how to change the rows that are there.
 - With MariaDB, a library that asks the driver for the keywords of the database no longer fails.
 
 ## [0.1.0-rc.1] - 2026-12-27

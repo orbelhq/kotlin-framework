@@ -135,7 +135,7 @@ public class Database internal constructor(
 
     /**
      * This database, to read alone: it refuses to write. What it lends is in no transaction of its own, and with SQLite it
-     * leaves the only writer to the others. Unlike `app.replica`, it is never late.
+     * leaves the only writer to the others. A write that hides behind a `SELECT` or a `WITH` passes: it belongs in `transaction`.
      */
     public val reader: Database by lazy { if (main == null) onlyReading(config.copy(readUrl = null)) else this }
 

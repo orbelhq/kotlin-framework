@@ -7,7 +7,11 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
 import java.sql.Statement
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlin.time.Duration
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 /** A foreign key, a primary key and a unique value. A missing value is a bug instead. */
 private val conflicts =
@@ -16,6 +20,8 @@ private val conflicts =
         SQLiteErrorCode.SQLITE_CONSTRAINT_PRIMARYKEY,
         SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE,
     )
+
+private val sortable = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 
 /** SQLite, whose file needs no server: `sqlite:storage/database.sqlite`. */
 public data object Sqlite : Dialect {
@@ -55,6 +61,9 @@ public data object Sqlite : Dialect {
     override fun idType(): String = "INTEGER PRIMARY KEY AUTOINCREMENT"
 
     override fun timeType(): String = "TEXT"
+
+    /** SQLite compares texts: three digits after the second, even when they are zeros, keep them in the order of the moments. */
+    override fun time(moment: Instant): String = sortable.format(moment.toJavaInstant())
 
     /** A transaction already holds the whole file. */
     override val rowLock: String = ""

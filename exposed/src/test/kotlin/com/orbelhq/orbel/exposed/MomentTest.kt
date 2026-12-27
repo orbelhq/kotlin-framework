@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 class MomentTest {
@@ -37,6 +38,23 @@ class MomentTest {
             assertEquals(listOf(at, at, null), exposed.read { Marks.selectAll().orderBy(Marks.id).map { it[Marks.madeAt] } })
             val stored = app.database.query("SELECT made_at FROM marks WHERE made_at IS NOT NULL") { it.instant("made_at") }
             assertEquals(listOf(at, at), stored)
+        }
+
+    @TestFactory
+    fun `keeps the order of a moment on the second`() =
+        onEachApp { app ->
+            val exposed = app.withMarks()
+            val second = Instant.parse("2026-12-27T10:20:30Z")
+            exposed.write {
+                listOf(second + 500.milliseconds, second).forEach { moment ->
+                    Marks.insert {
+                        it[name] = "$moment"
+                        it[madeAt] = moment
+                    }
+                }
+            }
+            val sorted = exposed.read { Marks.selectAll().orderBy(Marks.madeAt).map { it[Marks.madeAt] } }
+            assertEquals(listOf<Instant?>(second, second + 500.milliseconds), sorted)
         }
 
     @TestFactory
