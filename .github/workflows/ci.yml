@@ -106,22 +106,30 @@ jobs:
   # another private repository: the job runs once both are public.
   skeleton:
     name: Skeleton
-    if: ${{ !github.event.repository.private }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       ORBEL_BUNDLE: ${{ github.workspace }}/bundle
+      SKELETON: https://github.com/orbelhq/kotlin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: core
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: orbelhq/kotlin
-          persist-credentials: false
-          path: skeleton
+      # A change that breaks the skeleton comes with a branch of the same name there.
+      - name: The skeleton
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          found=$(git ls-remote --heads "$SKELETON" "refs/heads/$BRANCH")
+          if [ -n "$found" ]; then
+            git clone --depth 1 --branch "$BRANCH" "$SKELETON" skeleton
+          else
+            echo "The skeleton has no branch $BRANCH: this is its default one."
+            git clone --depth 1 "$SKELETON" skeleton
+          fi
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -132,6 +140,13 @@ jobs:
       - name: Write the packages
         working-directory: core
         run: sh scripts/bundle.sh "$ORBEL_BUNDLE"
+
+      # Without it, a new version of the core would leave the skeleton on the one of Maven Central, and test nothing.
+      - name: The version of this core in the skeleton
+        run: |
+          version=$(sed -n 's/^version=//p' core/gradle.properties)
+          sed -i -E "s/(id\(\"com\.orbelhq\.orbel\"\) version )\"[^\"]+\"/\1\"$version\"/" skeleton/build.gradle.kts
+          grep -F "version \"$version\"" skeleton/build.gradle.kts
 
       - name: The empty project
         working-directory: skeleton
