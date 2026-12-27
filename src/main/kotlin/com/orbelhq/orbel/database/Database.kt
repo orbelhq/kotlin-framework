@@ -24,7 +24,7 @@ public enum class Outage {
     LOST,
 }
 
-private const val READS_ONLY = "The replica only reads: write with app.table and app.database."
+private const val READS_ONLY = "This only reads: write with app.table and app.database."
 
 /** A statement and what its `?` stand for. */
 private class Query(
@@ -43,6 +43,7 @@ public class Database internal constructor(
 
     public val dialect: Dialect = main?.dialect ?: Dialect.of(config.url)
 
+    internal val onlyReads: Boolean = main != null
     private val opened = lazy(::open)
     private val reach by lazy { Reach(opened.value) }
 
@@ -50,7 +51,7 @@ public class Database internal constructor(
 
     /** A thread for each connection: a query that waits for its turn holds none. */
     private val threads = Dispatchers.IO.limitedParallelism(config.maxConnections)
-    private val connections = Turns(config.maxConnections, "Every connection to the ${nameOf(onlyReads = main != null)} is taken.")
+    private val connections = Turns(config.maxConnections, "Every connection to the ${nameOf(onlyReads)} is taken.")
 
     /** Without it, the connections would fight for the only writer of SQLite, and one of them could lose for seconds. */
     private val writes = if (dialect.hasOneWriter) Turns(1, "Another write holds the database for too long.") else null
@@ -112,7 +113,7 @@ public class Database internal constructor(
             place.holding { held ->
                 held.turn.withLock {
                     place.runOn(held) { connection, running ->
-                        running.each { begin -> weight.keeping { work(LentConnection(connection, Loan(this, begin, held::cut))) } }
+                        running.each { begin -> weight.keeping { work(LentConnection(connection, Loan(this, begin, held))) } }
                     }
                 }
             }
@@ -128,7 +129,15 @@ public class Database internal constructor(
      * What reads the replica of `DATABASE_READ_URL`, or this database without one. It refuses to write. Inside a transaction of
      * this database, it reads in the transaction, whose changes the replica has not.
      */
-    internal fun replica(): Database = Database(config.copy(url = config.readUrl ?: config.url), forScripts = false, main = this)
+    internal fun replica(): Database = onlyReading(config.copy(url = config.readUrl ?: config.url))
+
+    private fun onlyReading(config: DatabaseConfig) = Database(config, forScripts = false, main = this)
+
+    /**
+     * This database, to read alone: it refuses to write. What it lends is in no transaction of its own, and with SQLite it
+     * leaves the only writer to the others. Unlike `app.replica`, it is never late.
+     */
+    public val reader: Database by lazy { if (main == null) onlyReading(config.copy(readUrl = null)) else this }
 
     /** Where a query reads: a replica has its own connections only when it has a server, and out of a transaction. */
     private suspend fun readable(): Database = main?.takeIf { config.readUrl == null || it.isInTransaction() } ?: this
@@ -287,5 +296,5 @@ public class Database internal constructor(
     /** Runs to its end, even for a client that left: a connection is always given back. */
     private suspend fun <R> always(work: () -> R): R = withContext(NonCancellable + threads) { work() }
 
-    private fun open(): HikariDataSource = poolOf(dialect.source(config, forScripts), config, onlyReads = main != null)
+    private fun open(): HikariDataSource = poolOf(dialect.source(config, forScripts), config, onlyReads)
 }

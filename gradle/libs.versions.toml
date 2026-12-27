@@ -5,6 +5,7 @@ coroutines = "1.11.0"
 datetime = "0.9.1"
 netty = "4.2.22.Final"
 hikari = "7.1.0"
+exposed = "1.6.2"
 slf4j = "2.0.20"
 sqlite = "3.55.0.0"
 postgres = "42.7.15"
@@ -22,6 +23,8 @@ coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version
 datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
 netty-http = { module = "io.netty:netty-codec-http", version.ref = "netty" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
+exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 sqlite = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 postgres = { module = "org.postgresql:postgresql", version.ref = "postgres" }

@@ -79,6 +79,7 @@ databases are emptied: never name one that holds anything.
 | `testing`     | The client of the tests                                                                            |
 | `console`     | The command `orbel` of a project, and the templates of its domains                                 |
 
+- `exposed/` is `com.orbelhq:orbel-exposed`, Exposed on the database of an API. The core knows nothing of it.
 - `gradle-plugin/` lays a project out, writes the list of its domains and defines `orbelCheck`; `gradle-plugin/check/` is the program behind `rulesCheck`.
 - Netty, Hikari and JDBC never show in a public signature, but for `Database.lend`, which gives a `java.sql.Connection` to a
   library that stores the models.

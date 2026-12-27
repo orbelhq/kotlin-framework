@@ -1,9 +1,12 @@
 package com.orbelhq.orbel.database
 
 import com.orbelhq.orbel.testing.onEach
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.TestFactory
 import java.sql.Connection
@@ -76,6 +79,20 @@ class LendTest {
         }
 
     @TestFactory
+    fun `reads the database itself while a transaction writes`() =
+        onEach { database ->
+            database.withMarks()
+            assertFailsWith<IllegalStateException> { database.reader.reader.lend { it.add(1) } }
+            database.transaction {
+                database.lend { it.add(1) }
+                assertEquals(1, database.reader.lend { it.count().also { _ -> it.rollback() } })
+                val other = CoroutineScope(Dispatchers.Default).async { database.reader.lend { it.count() } }
+                assertEquals(0, withTimeout(1.seconds) { other.await() })
+            }
+            assertEquals(listOf(1L), database.marks())
+        }
+
+    @TestFactory
     fun `leaves the end of the transaction to Orbel`() =
         onEach { database ->
             database.withMarks()
@@ -99,7 +116,6 @@ class LendTest {
         onEach { database ->
             database.withMarks()
             assertFailsWith<IllegalStateException> { database.lend { it.add(1).also { _ -> it.rollback() } } }
-            assertFailsWith<IllegalStateException> { database.transaction { database.replica().lend { it.rollback() } } }
             assertFailsWith<IllegalStateException> {
                 database.transaction {
                     database.lend { it.rollback() }

@@ -16,6 +16,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   writes is a part of the transaction, its statements have the same time and stop with their request. `app.replica.database` lends
   one to read, and refuses a statement that starts as a write. An error that the library wraps answers `409` and `503` as the others do.
 
+- `com.orbelhq:orbel-exposed` runs Exposed on the database of an API: `Exposed(app)` reads with `read`, writes with `write`, holds the
+  writes of several adapters together with `transaction`, and reads the replica with `replica`. `Query.page(request)` gives a `Page`,
+  and `moment("created_at")` is the column of a moment, the same in every database.
+- `app.database.reader` reads the database without a transaction, and refuses to write: `app.database.reader.lend { ... }`.
+
 ### Changed
 
 - **Breaking:** `bootstrap/Routes.kt` goes, and the build writes `api`. `createApp(config)` of `bootstrap/App.kt` becomes
@@ -25,6 +30,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `orbel make resource` and `make domain` write a domain that is served at once, in every version, and change no other file.
 - `orbelCheck` refuses the entry of a domain in `bootstrap/`. It counts the lines of the arguments of `app.version(...)`, which has no
   long list any more.
+
+### Fixed
+
+- With MariaDB, a library that asks the driver for the keywords of the database no longer fails.
 
 ## [0.1.0-rc.1] - 2026-12-27
 

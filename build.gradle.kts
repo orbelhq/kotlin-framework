@@ -45,6 +45,16 @@ sourceSets.main {
     resources.srcDir(released.map { layout.buildDirectory.dir("released") })
 }
 
+// What the tests of `exposed/` share with these.
+val fixtures = configurations.consumable("fixtures")
+
+val fixturesJar = tasks.register<Jar>("fixturesJar") {
+    archiveClassifier = "fixtures"
+    from(sourceSets.test.map { it.output }) { include("com/orbelhq/orbel/testing/**", "META-INF/*.kotlin_module") }
+}
+
+artifacts.add(fixtures.name, fixturesJar)
+
 kover {
     reports {
         verify {
