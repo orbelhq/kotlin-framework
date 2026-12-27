@@ -7,8 +7,8 @@ import {{root}}.{{folder}}.application.Create{{model}}
 import {{root}}.{{folder}}.application.Show{{model}}
 import {{root}}.{{folder}}.domain.{{model}}Error
 import {{root}}.{{folder}}.domain.{{model}}NotFound
-import {{root}}.{{folder}}.http.{{model}}Controller
-import {{root}}.{{folder}}.http.{{variable}}Routes
+import {{root}}.{{folder}}.interfaces.{{model}}Controller
+import {{root}}.{{folder}}.interfaces.{{variable}}Routes
 import {{root}}.{{folder}}.infrastructure.Sql{{models}}
 
 /** The {{many}}: gives the errors of the domain a status, binds its port to its adapter, and declares its routes. */

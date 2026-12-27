@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** in a domain in layers, the folder `http/` becomes `interfaces/`, for the layer that faces the client as DDD names it.
+  `./orbel make domain --layered` writes it, and `orbelCheck` refuses a folder `http/` beside the layers. `infrastructure/http/` is free.
+
 ## [0.1.0-alpha.12] - 2026-12-26
 
 ### Fixed

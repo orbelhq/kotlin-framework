@@ -79,8 +79,8 @@ private fun isSaidByLayer(
 ): Boolean =
     when (from) {
         Role.DOMAIN, Role.APPLICATION -> true
-        Role.INFRASTRUCTURE -> to == Role.HTTP
-        Role.HTTP -> to == Role.INFRASTRUCTURE
+        Role.INFRASTRUCTURE -> to == Role.INTERFACES
+        Role.INTERFACES -> to == Role.INFRASTRUCTURE
         else -> false
     }
 

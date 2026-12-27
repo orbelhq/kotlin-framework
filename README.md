@@ -184,8 +184,8 @@ app.problems<OrderError> { error ->
 | ----------------- | -------------------------------------------------------------------- | --------------------------------------- |
 | `domain/`         | The entities, their rules, their errors, the ports                   | Kotlin, `java.time`, `java.math`, `java.util`, itself |
 | `application/`    | A class for each use case                                            | `domain/`, the same Kotlin and `kotlinx.coroutines` |
-| `infrastructure/` | The adapters of the ports                                            | Everything but `http/`                  |
-| `http/`           | The routes, the controller, the params, the responses                | Everything but `infrastructure/`, SQL and `OrbelApp` |
+| `infrastructure/` | The adapters of the ports                                            | Everything but `interfaces/`            |
+| `interfaces/`     | The routes, the controller, the params, the responses                | Everything but `infrastructure/`, SQL and `OrbelApp` |
 | `OrderModule.kt`  | Binds the ports, and gives the errors a status                       | All of them                             |
 
 In a flat domain, and beside the layers, the name of a file says its role:

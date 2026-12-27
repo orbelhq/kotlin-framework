@@ -1,4 +1,4 @@
-package {{root}}.{{folder}}.http
+package {{root}}.{{folder}}.interfaces
 
 import com.orbelhq.orbel.routing.Routes
 import com.orbelhq.orbel.routing.routes

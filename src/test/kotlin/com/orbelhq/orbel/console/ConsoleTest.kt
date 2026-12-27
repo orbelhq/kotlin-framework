@@ -211,6 +211,8 @@ class ConsoleTest {
             val params = root.resolve("src/main/kotlin/orderlines/OrderLineParams.kt").readText()
             assertContains(params, "val inStock: Boolean? = null,")
             assertContains(params, "serialization.Serializable\nimport kotlin.time.Instant\nimport kotlin.uuid.Uuid\n\n/** What")
+            val layer = root.resolve("src/main/kotlin/buddies/interfaces/BuddyRoutes.kt").readText()
+            assertContains(layer, "package shop.buddies.interfaces\n")
             val table = root.resolve("database/migrations/0002_create_buddies.sql").readText()
             assertContains(table, "CREATE TABLE \"buddies\" (\n    id VARCHAR(36) PRIMARY KEY")
         }
