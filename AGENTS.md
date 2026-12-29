@@ -23,6 +23,7 @@ column are refused too, by the CI or by the reader.
 | 2 levels of nesting | Send the abnormal case out first, or name the inner block | The same nesting hidden in closures |
 | 10 paths, cognitive complexity of 15 | A `when` on a sealed type, a lookup by key, or one function for each case | A long condition moved to a variable |
 | 200 lines in a file | It has two reasons to change: the second gets its own file | A file or a parent that only holds the rest |
+| 120 characters in a line, comments and texts included | Put each argument on its own line, or name a part of it | A name cut short |
 
 A `data class` has no limit of fields. The blank lines and the comments are not counted, and a lambda counts with the
 function that surrounds it.
