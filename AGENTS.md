@@ -38,10 +38,10 @@ compiler is an error.
 - `src/main/kotlin/` has one folder per capability, without the common root package, `com.orbelhq.kernel`.
 - `domain` is what the business of a project uses. It knows only Kotlin: no database, no HTTP, no clock, no chance, and
   nothing else of the core.
-- The others are `action`, `routing`, `validation`, `http`, `persistence`, `jobs`, `security`, `observability`,
+- The others are `application`, `routing`, `validation`, `http`, `persistence`, `jobs`, `security`, `observability`,
   `files`, `notifications`, `container`, `extension`, `config`, `command`, `testing`. A new one is a decision: ask.
-- `src/main/resources/db/kernel/` holds the tables of the core, `src/test/kotlin/` its tests, and
-  `gradle/libs.versions.toml` the versions of the packages.
+- `src/main/resources/db/kernel/` holds the models of the tables that `orbel` copies into a project, `src/test/kotlin/`
+  the tests of the core, and `gradle/libs.versions.toml` the versions of the packages.
 - Each folder has its own errors. Outside `domain`, no class extends a refusal of the business, such as `Conflict`. A
   folder uses another one only when the list in the tests allows it. The first pull request with code adds that list.
 - The core knows no business, and never the skeleton.
