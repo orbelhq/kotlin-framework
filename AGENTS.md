@@ -99,7 +99,8 @@ compiler is an error.
 - The code explains itself: no comment by default, in the tests too. Before you write one, look for a better name. Keep
   it only for a reason that the code cannot show, and that a reader would get wrong without it. It is one short, precise
   sentence, in plain and correct English.
-- KDoc never gives a type, and never presents a class or a function. No documentation file that nobody asked for.
+- Kotlin wants one sentence of KDoc on each name that a project can use: it says what the name does not. Nothing on what
+  is `internal`. No documentation file that nobody asked for.
 
 ## Tests
 - Write the test first, and see it fail for the right reason. A corrected bug keeps the test that shows it.
