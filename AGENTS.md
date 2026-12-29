@@ -23,10 +23,10 @@ column are refused too, by the CI or by the reader.
 | 2 levels of nesting | Send the abnormal case out first, or name the inner block | The same nesting hidden in closures |
 | 10 paths, cognitive complexity of 15 | A `when` on a sealed type, a lookup by key, or one function for each case | A long condition moved to a variable |
 | 200 lines in a file | It has two reasons to change: the second gets its own file | A file or a parent that only holds the rest |
-| 120 characters in a line, comments and texts included | Put each argument on its own line, or name a part of it | A name cut short |
+| 120 characters in a line, comments and texts included | Put each argument on its own line, name a part of it, or write a shorter sentence | A name cut short |
 
-A `data class` has no limit of fields. The blank lines and the comments are not counted, and a lambda counts with the
-function that surrounds it.
+A `data class` has no limit of fields. Blank lines and comments do not count in the length of a function or a file. A
+lambda counts with the function that surrounds it.
 
 No `@Suppress`, `!!`, `ktlint_` in `.editorconfig`, baseline, local configuration or skipped test. A warning of the
 compiler is an error.
@@ -41,7 +41,7 @@ compiler is an error.
 - `src/main/resources/db/kernel/` holds the tables of the core, `src/test/kotlin/` its tests, and
   `gradle/libs.versions.toml` the versions of the packages.
 - Each folder has its own errors. Outside `domain`, no class extends a refusal of the business, such as `Conflict`. A
-  folder uses another one only when the list in the tests allows it.
+  folder uses another one only when the list in the tests allows it: the first code brings that list.
 - The core knows no business, and never the skeleton.
 - Kotlin and the JDK first, then a well-known package, then our code. A new package is a decision: ask.
 
@@ -93,7 +93,7 @@ compiler is an error.
 - What is opened is closed with `use`. A thread or a coroutine has an owner, an end and a limit of time.
 - No reflection for each request: read the types once, at the start.
 - Methods of the same theme follow each other in the class, and each family has one theme. No file only holds the
-  extensions of a class. This never hides a class that is too big: that one becomes several classes.
+  extensions of a class. This never excuses a class that is too big: that one becomes several classes.
 - SQL is a fixed text, and each value a parameter. It runs on SQLite, MySQL and PostgreSQL.
 - The process serves many requests: nothing shared keeps something of one of them.
 
