@@ -39,6 +39,8 @@ compiler is an error.
   `files`, `notifications`, `container`, `extension`, `config`, `command`, `testing`. A new one is a decision: ask.
 - `src/main/resources/db/kernel/` holds the tables of the core, `src/test/kotlin/` its tests, and
   `gradle/libs.versions.toml` the versions of the packages.
+- Each folder has its own errors. Outside `domain`, no class extends a refusal of the business, such as `Conflict`. A
+  folder uses another one only when the list in the tests allows it.
 - The core knows no business, and never the skeleton.
 - Kotlin and the JDK first, then a well-known package, then our code. A new package is a decision: ask.
 
@@ -89,6 +91,8 @@ compiler is an error.
 - Catch the exception that you can handle, never `Exception`. Throw one of your own, with its `cause`.
 - What is opened is closed with `use`. A thread or a coroutine has an owner, an end and a limit of time.
 - No reflection for each request: read the types once, at the start.
+- Methods of the same theme follow each other in the class, and each family has one theme. No file only holds the
+  extensions of a class. This never hides a class that is too big: that one becomes several classes.
 - SQL is a fixed text, and each value a parameter. It runs on SQLite, MySQL and PostgreSQL.
 - The process serves many requests: nothing shared keeps something of one of them.
 
