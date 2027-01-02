@@ -44,6 +44,8 @@ compiler is an error.
   the tests of the core, and `gradle/libs.versions.toml` the versions of the packages.
 - Each folder has its own errors. Outside `domain`, no class extends a refusal of the business, such as `Conflict`. A
   folder uses another one only when the list in the tests allows it. The first pull request with code adds that list.
+- One class per file, interfaces included. Only the cases of a sealed interface stay with it, written inside. No file
+  holds a bit of everything.
 - The core knows no business, and never the skeleton.
 - Kotlin and the JDK first, then a well-known package, then our code. A new package is a decision: ask.
 
